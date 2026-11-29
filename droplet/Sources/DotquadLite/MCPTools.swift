@@ -2,11 +2,14 @@
 //  MCPTools.swift
 //  DotquadLite
 //
-//  Three tools for AI apps, answered from this Mac. Dotquad's remote MCP
-//  server can't answer them: there, "my IP" is the AI app's server.
+//  Four tools for AI apps, answered from this Mac. Dotquad's remote MCP
+//  server can't answer them: there, "my IP" is the AI app's server, and a
+//  speed test would measure the AI app's line, not this one.
 //
 //  The public IP tools follow the same opt-in and the same 5-minute reuse as
 //  the widget. my_local_network reads the Mac and sends nothing.
+//  speed_test runs a test from this Mac (about 20 seconds), or hands back
+//  one from the last 10 minutes, so a chatty AI app can't run test after test.
 //
 
 import Foundation
@@ -31,6 +34,12 @@ extension DotquadLiteDroplet: MCPToolProviding {
                 inputSchemaJSON: Self.noArguments
             ),
             DropletMCPTool(
+                name: "speed_test",
+                title: "Speed test",
+                summary: "Measures this Mac's internet connection to Cloudflare's nearest location: download and upload in Mbit/s, latency and jitter in ms, and how much latency rises while the line is busy (bufferbloat), with a plain-language finding such as a Wi-Fi link that limits the result. Takes about 20 seconds and can move up to 1.3 GB, less on a slow or metered network. Returns the last result instead when one is under 10 minutes old. Takes no arguments. Works with lookups off.",
+                inputSchemaJSON: Self.noArguments
+            ),
+            DropletMCPTool(
                 name: "my_local_network",
                 title: "My local network",
                 summary: "Returns this Mac's side of the network, read from the Mac without sending anything: the interface in use (for example Wi-Fi, en0), its local IPv4 and global IPv6 addresses, the router and the DNS servers. Takes no arguments. Works with lookups off.",
@@ -40,10 +49,11 @@ extension DotquadLiteDroplet: MCPToolProviding {
     }
 
     public func performMCPTool(named name: String, argumentsJSON: String) async throws -> String {
-        guard name == "my_public_ip" || name == "am_i_on_vpn" || name == "my_local_network" else {
+        guard ["my_public_ip", "am_i_on_vpn", "my_local_network", "speed_test"].contains(name) else {
             throw DotquadLiteToolError.unknownTool(String(name.prefix(64)))
         }
         try Self.requireNoArguments(argumentsJSON)
+        if name == "speed_test" { return try await speedTestAnswer() }
         if name == "my_local_network" {
             refreshLocalNetwork()
             guard let local = localNetwork else { throw ToolMessage("This Mac isn't connected to a network.") }
@@ -83,6 +93,43 @@ extension DotquadLiteDroplet: MCPToolProviding {
                 "network": me.owner,
                 "asn": me.asn,
             ]
+        }
+        return try Self.json(body)
+    }
+
+    /// A result under 10 minutes old, or a new test.
+    private func speedTestAnswer() async throws -> String {
+        guard networkGranted else { throw DotquadLiteToolError.networkRefused }
+        let result: SpeedResult
+        if !speed.isRunning, let last = speed.result, Date().timeIntervalSince(last.testedAt) < 600 {
+            result = last
+        } else {
+            result = try await speed.runForTool()
+        }
+        let context = speed.context
+        let finding = speed.finding
+        var body: [String: Any?] = [
+            "download_mbps": result.downloadMbps,
+            "upload_mbps": result.uploadMbps,
+            "latency_ms": result.rttMs,
+            "jitter_ms": result.jitterMs,
+            "latency_downloading_ms": result.loadedDownloadMs,
+            "latency_uploading_ms": result.loadedUploadMs,
+            "latency_added_under_load_ms": result.addedMs,
+            "under_load_grade": result.grade?.rawValue,
+            "finding": finding?.detail,
+            "server": result.server.map { SpeedText.routeLine($0, km: speed.distanceKm) },
+            "data_used_mb": (result.downloadBytes + result.uploadBytes) / 1_000_000,
+            "tested_at": ISO8601DateFormatter().string(from: result.testedAt),
+            "interface": context?.interfaceKind,
+            "through_vpn": context?.onVPN,
+            "metered_network": context?.metered,
+            "source": "this Mac, to speed.dotquad.app",
+        ]
+        if let wifi = context?.wifi {
+            body["wifi_link_mbps"] = wifi.rateMbps
+            body["wifi_signal_dbm"] = wifi.rssi
+            body["wifi_band"] = wifi.band
         }
         return try Self.json(body)
     }

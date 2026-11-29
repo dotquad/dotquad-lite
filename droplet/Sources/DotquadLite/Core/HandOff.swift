@@ -64,6 +64,7 @@ public enum HandOff {
 
     public static var checkup: URL { url("/checkup/", []) }
     public static var vpnTest: URL { url("/vpn-test/", []) }
+    public static var speedTest: URL { url("/speed-test/", []) }
 
     // MARK: Input
 

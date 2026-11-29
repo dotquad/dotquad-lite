@@ -106,6 +106,9 @@ public enum LiteText {
     public static let lookUpNote =
         "Add the Look Up widget to Droppy's shelf: type an IP, a domain or a link, and it opens the right tool on dotquad.app. It also has the network checkup and the VPN test. Press ⌃⌥D from anywhere to open it, or set your own shortcut."
 
+    public static let speedNote =
+        "Add the Speed Test widget to Droppy's shelf and press Start Test. It measures download, upload, latency and jitter to Cloudflare's nearest location at speed.dotquad.app in about 20 seconds, and how much latency rises while the line is busy. On Wi-Fi it reads this Mac's link rate and signal to say when Wi-Fi is the limit; that stays on this Mac. A fast line moves up to 1.3 GB, a metered one up to 520 MB. Results stay in memory until Droppy quits. Set a shortcut to run a test from anywhere."
+
     public static let lockScreenNote =
         "A row on Droppy's lock screen: VPN on or No VPN and the country your IP appears in, or No internet when it's out. Your IP stays off it unless you turn it on below."
 
@@ -150,7 +153,7 @@ public enum LiteText {
     }
 
     public static let privacyNote =
-        "Dotquad Lite asks dotquad.app only while the widget or tile is on screen, after a network change when public IP or VPN alerts are on, or when an AI app you allowed in Droppy asks. Your local IP, router and DNS servers are read from this Mac and never sent. With a No internet switch on, it asks captive.apple.com, the page macOS uses, whether the internet works; that sends nothing about you. Nothing about you is stored, on this Mac or on the server, beyond a count of requests."
+        "Dotquad Lite asks dotquad.app only while the widget or tile is on screen, after a network change when public IP or VPN alerts are on, or when an AI app you allowed in Droppy asks. Your local IP, router and DNS servers are read from this Mac and never sent. With a No internet switch on, it asks captive.apple.com, the page macOS uses, whether the internet works; that sends nothing about you. A speed test runs only when you start one, between this Mac and speed.dotquad.app, with one request to dotquad.app first to count it; the result is worked out on this Mac and never sent. Nothing about you is stored, on this Mac or on the server, beyond a count of requests."
 
     /// "Netherlands" for "NL", in the Mac's language. Falls back to the code.
     public static func countryName(_ code: String?, locale: Locale = .current) -> String? {

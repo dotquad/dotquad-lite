@@ -1,3 +1,11 @@
+## [1.1.0] - 2026-11-29
+
+- A Speed Test widget: download, upload, latency and jitter to Cloudflare's nearest location at speed.dotquad.app, measured the same way as the speed test on dotquad.app, and how much latency rises while the line is busy, graded as on the website. While it runs, a route from you to the server with a dot for each round trip, packets that stream with the traffic, and speed over time, turning amber when latency rises more than 100 ms under load. Copy as text, and open the speed test on dotquad.app.
+- On Wi-Fi, the test reads this Mac's link rate, signal and band, and says when Wi-Fi is likely the limit or the signal is weak. That stays on this Mac.
+- On a metered network (a Personal Hotspot, or Low Data Mode) the test moves at most 520 MB, against 1.3 GB on a fast line. On a VPN it says the result is through the VPN.
+- While a test runs with the shelf closed, its live reading stays in the island; when it ends with the widget closed, the result shows as a HUD with Copy and Open.
+- A `speed_test` tool for AI apps, which hands back the last result when it's under 10 minutes old, and a shortcut action to run a test from anywhere (no keys until you set them).
+
 ## [1.0.0] - 2026-11-25
 
 - The My IP shelf widget, in Droppy's own widget layout: your public IP with its country's flag, where it appears to be, the network's owner and ASN, and a VPN, Hosting or No VPN chip; a dotted world map with a pin where it appears; and your Mac's local IP, router and DNS servers.

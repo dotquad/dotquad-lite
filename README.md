@@ -1,11 +1,11 @@
 # Dotquad Lite
 
-A free [Droppy](https://getdroppy.app) Droplet that shows your Mac's public IP, where it appears to be, its network and whether it's a VPN. What it does and what it sends: [droplet/README.md](droplet/README.md). How to use it: the [user guide](https://dotquad.app/apps/lite/).
+A free [Droppy](https://getdroppy.app) Droplet that shows your Mac's public IP, where it appears to be, its network and whether it's a VPN, with a speed test. What it does and what it sends: [droplet/README.md](droplet/README.md). How to use it: the [user guide](https://dotquad.app/apps/lite/).
 
 ## Layout
 
 - `droplet/`: the Droplet, exactly as it goes into the Store repo at `droplets/dotquad-lite/`. Nothing else may be added there: the Store refuses tests, scripts and `Package.resolved`.
-- `Package.swift` and `Tests/`: tests for the DroppyKit-free logic in `droplet/Sources/DotquadLite/Core` (decoding, `Retry-After`, the refresh rules, the text and the website links).
+- `Package.swift` and `Tests/`: tests for the DroppyKit-free logic in `droplet/Sources/DotquadLite/Core` (decoding, `Retry-After`, the refresh rules, the text, the website links, and the speed test's engine on a fake line, its findings and its words).
 
 ## Develop
 

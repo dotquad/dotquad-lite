@@ -47,11 +47,13 @@ extension DotquadLiteDroplet: ShelfWidgetCompositionProviding {
                 searchKeywords: ["ip", "public ip", "local ip", "router", "dns", "vpn", "location", "network", "asn", "dotquad"]
             ),
             lookUpDescriptor,
+            speedDescriptor,
         ]
     }
 
     public func makeWidgetContent(_ id: ShelfWidgetID, layout: ShelfWidgetLayout) -> AnyView {
         if id == Self.lookUpWidgetID { return AnyView(LookUpWidget(droplet: self)) }
+        if id == Self.speedWidgetID { return AnyView(SpeedWidget(droplet: self, isPreview: layout.isPreview)) }
         return AnyView(MyIPWidget(droplet: self, isPreview: layout.isPreview))
     }
 }

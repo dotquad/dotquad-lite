@@ -10,7 +10,12 @@
 //  - While the internet is out: an amber Wi-Fi warning and "No internet",
 //    "Offline" or "Sign in". It comes first, since it's the one to act on.
 //
-//  Clicking it opens the shelf on the My IP widget.
+//  - While a speed test runs: a gauge in one wing, the live reading (412
+//    Mbit/s, or the latency while that's measured) in the other, amber when
+//    latency rises under load. The user started it, so it needs no switch;
+//    it's `progress`, work that runs and ends, and it's gone when the test is.
+//
+//  Clicking it opens the shelf on the My IP widget, or on the speed test.
 //
 //  The VPN counts as on when the Mac sends everything through a tunnel (read
 //  from the Mac, nothing sent), or, with lookups on, when dotquad.app flags the
@@ -69,9 +74,10 @@ extension DotquadLiteDroplet: LiveActivityProviding {
     }
 
     /// What the activity is about now: No internet comes first, since it's
-    /// the one to act on; the VPN otherwise.
+    /// the one to act on; then a running speed test; the VPN otherwise.
     var activityTopic: ActivityTopic? {
         if internetActivityOn, let connectivity, connectivity.isOut { return .internet(connectivity) }
+        if speed.isRunning { return .speed }
         if activityOn, vpnIsOn { return .vpn }
         return nil
     }
@@ -96,6 +102,20 @@ extension DotquadLiteDroplet: LiveActivityProviding {
                     accessibilityValue: ""
                 ),
                 expandedWidgetID: "my-ip"
+            )
+        case .speed?:
+            state = LiveActivityState(
+                priority: .progress,
+                accessibilityTitle: "Speed test",
+                accessibilityValue: { [weak self] in self?.speedActivityText ?? "" },
+                joinsPersistentActivitySet: false,
+                compactPresentation: CompactLiveActivityPresentationMetadata(
+                    id: "speed-test",
+                    accessibilityLabel: "Speed test",
+                    accessibilityValue: "",
+                    preferredWidth: 96
+                ),
+                expandedWidgetID: Self.speedWidgetID.rawValue
             )
         case .internet(let connectivity)?:
             let title = ActivityTopic.internetTitle(connectivity)
@@ -128,7 +148,21 @@ extension DotquadLiteDroplet: LiveActivityProviding {
     var activityTrailingText: String {
         switch activityTopic {
         case .internet(let connectivity)?: return ActivityTopic.internetShort(connectivity)
+        case .speed?: return speedActivityText
         default: return activityPlaceText
+        }
+    }
+
+    /// The live reading: "412 Mbit/s", or "14 ms" while latency is measured.
+    var speedActivityText: String {
+        switch speed.phase {
+        case .download?, .upload?:
+            guard let value = speed.phase.flatMap({ speed.mbps[$0] }) else { return SpeedText.step(speed.phase) }
+            return SpeedText.speedLine(value)
+        case .latency?:
+            return speed.idleRttMs.map { "\(SpeedText.ms($0)) ms" } ?? "Latency"
+        case nil:
+            return "Starting"
         }
     }
 
@@ -147,6 +181,7 @@ extension DotquadLiteDroplet: LiveActivityProviding {
 /// What the live activity shows.
 enum ActivityTopic: Equatable {
     case vpn
+    case speed
     case internet(Connectivity)
 
     static func internetTitle(_ connectivity: Connectivity) -> String {
@@ -172,11 +207,25 @@ enum ActivityTopic: Equatable {
 /// while the internet is out. No padding or frame: the host insets the wing.
 private struct ActivityGlyph: View {
     @ObservedObject var droplet: DotquadLiteDroplet
+    @ObservedObject var speed: SpeedSession
+
+    init(droplet: DotquadLiteDroplet) {
+        self.droplet = droplet
+        speed = droplet.speed
+    }
 
     var body: some View {
         let symbol: String
         let tint: Color
         switch droplet.activityTopic {
+        case .speed?:
+            // Which way the data goes; the gauge before and while latency is measured.
+            switch speed.phase {
+            case .download?: symbol = "arrow.down.circle.fill"
+            case .upload?: symbol = "arrow.up.circle.fill"
+            default: symbol = "gauge.with.dots.needle.67percent"
+            }
+            tint = speed.underLoad ? LiteColor.flag : LiteColor.signal
         case .internet(.offline)?: (symbol, tint) = ("wifi.slash", LiteColor.flag)
         case .internet?: (symbol, tint) = ("wifi.exclamationmark", LiteColor.flag)
         default: (symbol, tint) = ("lock.shield.fill", LiteColor.signal)
@@ -191,11 +240,21 @@ private struct ActivityGlyph: View {
 /// without publishing a new state.
 private struct ActivityText: View {
     @ObservedObject var droplet: DotquadLiteDroplet
+    /// Watched too, so the live reading redraws without a new state.
+    @ObservedObject var speed: SpeedSession
+
+    init(droplet: DotquadLiteDroplet) {
+        self.droplet = droplet
+        speed = droplet.speed
+    }
 
     var body: some View {
         Text(verbatim: droplet.activityTrailingText)
             .font(.system(size: DroppyLiveActivityMetrics.labelFontSize, weight: .semibold))
+            .monospacedDigit()
             .foregroundStyle(AdaptiveColors.notchSurfacePrimaryText)
             .lineLimit(1)
+            .contentTransition(.numericText())
+            .animation(.snappy, value: droplet.activityTrailingText)
     }
 }

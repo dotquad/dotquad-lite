@@ -31,7 +31,7 @@ public final class DotquadLitePrincipal: NSObject, DropletPrincipal {
 public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDPresenting {
     public nonisolated static let id: DropletID = "dotquad-lite"
     /// Sent as `User-Agent: DotquadLite/<version>`. Keep it equal to droplet.json.
-    public nonisolated static let version = "1.0.0"
+    public nonisolated static let version = "1.1.0"
 
     static let lookupsOnKey = "lookupsOn"
     static let alertPublicKey = "alertPublicIPChange"
@@ -55,6 +55,15 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     private var hasSeenPath = false
     /// Whether the Mac has a network at all, from the path monitor.
     var pathSatisfied = true
+    /// Whether macOS marks the network as metered (a Personal Hotspot, or Low
+    /// Data Mode), from the path monitor. The speed test moves less on one.
+    var pathMetered = false
+    /// The speed test. Its own object, so its live readings don't make Droppy
+    /// re-read the widget list.
+    let speed = SpeedSession()
+    /// How many speed test widgets are on screen, so a test that ends with
+    /// none open says its result in a HUD.
+    var speedViews = 0
     /// Whether the internet works, when one of the No internet switches is
     /// on. Nil when neither is, or before the first check.
     @Published var connectivity: Connectivity?
@@ -98,6 +107,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
 
     public func activate(host: DropletHost) throws {
         self.host = host
+        speed.droplet = self
         preferencesCancellable = host.preferences.didChange.sink { [weak self] key in
             Task { @MainActor [weak self] in
                 guard let self, key.hasSuffix(Self.lookupsOnKey) || key == Self.lookupsOnKey else { return }
@@ -110,6 +120,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         startPathMonitor()
         startInternetWatch()
         registerLookUpShortcut()
+        registerSpeedShortcut()
         refreshLocalNetwork()
         // With public alerts on, a first answer to compare the next one with.
         if watchesPublic { refreshIfAllowed() }
@@ -117,6 +128,8 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     }
 
     public func deactivate() {
+        speed.stop()
+        speedViews = 0
         activitySubject.send(nil)
         lockScreenSubject.send(nil)
         inFlight?.cancel()
@@ -319,6 +332,8 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     private func perform(_ action: String, for kind: IPAlert.Kind) {
         switch (action, kind) {
         case (_, .internet): break
+        case ("copy", .speed): copySpeedResult()
+        case ("open", .speed): showSpeedTest()
         case ("copy", .localIP): copyLocalIP()
         case ("copy", _): copyIP()
         case ("open", .localIP): openLookUp()
@@ -333,6 +348,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
             if let kind = IPAlert.Kind(rawValue: id) { perform(action, for: kind) }
         case .opened(let id):
             if let kind = IPAlert.Kind(rawValue: id), kind == .publicIP || kind == .vpn { openOnWebsite() }
+            if id == IPAlert.Kind.speed.rawValue { showSpeedTest() }
         default:
             break
         }
@@ -446,7 +462,11 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         hasSeenPath = false
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
-            Task { @MainActor [weak self] in self?.pathDidUpdate(satisfied: satisfied) }
+            let metered = path.isExpensive || path.isConstrained
+            Task { @MainActor [weak self] in
+                self?.pathMetered = metered
+                self?.pathDidUpdate(satisfied: satisfied)
+            }
         }
         monitor.start(queue: DispatchQueue(label: "app.dotquad.lite.path", qos: .utility))
         pathMonitor = monitor
@@ -573,6 +593,12 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     @discardableResult
     func copyLocalIP() -> Bool {
         copy(localNetwork?.address)
+    }
+
+    /// Copies the last speed test as text, as the website's Copy as text.
+    @discardableResult
+    func copySpeedResult() -> Bool {
+        copy(speed.copyText)
     }
 
     private func copy(_ text: String?) -> Bool {

@@ -43,6 +43,8 @@ private struct MyIPTileContent: View {
                 Button("Open on dotquad.app") { droplet.openOnWebsite() }
                 Button("Look Up…") { droplet.openLookUp() }
                     .help("Look up an IP, domain or link on dotquad.app")
+                Button("Speed Test…") { droplet.showSpeedTest() }
+                    .help("Open the Speed Test widget")
             }
             .buttonStyle(DroppyQuietButtonStyle(size: .small))
         }
