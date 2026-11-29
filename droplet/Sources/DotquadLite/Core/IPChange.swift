@@ -19,6 +19,8 @@ public struct IPAlert: Equatable, Sendable {
         case localIP = "local-ip"
         case vpn = "vpn"
         case internet = "internet"
+        /// A speed test that finished while its widget was closed.
+        case speed = "speed-test"
     }
 
     public let kind: Kind

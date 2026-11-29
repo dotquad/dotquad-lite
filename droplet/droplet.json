@@ -1,9 +1,9 @@
 {
   "id": "dotquad-lite",
   "name": "Dotquad Lite",
-  "version": "1.0.0",
-  "summary": "Your public IP, where it appears, and if it's a VPN",
-  "description": "Dotquad Lite shows your Mac's public IP on the shelf: where it appears to be, the network that owns it, and whether it's a VPN or hosting address. Copy the IP with one click, or open it on dotquad.app for the full lookup.\n\nIt adds a Command Center tile with your IP and a VPN dot, and two tools for AI apps through Droppy's MCP server: my_public_ip and am_i_on_vpn.\n\nNothing is sent until you turn lookups on. After that, Dotquad Lite asks dotquad.app only while the widget or tile is on screen, at most once every 5 minutes and once after the network changes. Nothing about you is stored, on your Mac or on the server, beyond a count of requests.",
+  "version": "1.1.0",
+  "summary": "Your public IP, if it's a VPN, and a speed test",
+  "description": "Dotquad Lite shows your Mac's public IP on the shelf: where it appears to be, the network that owns it, and whether it's a VPN or hosting address. Copy the IP with one click, or open it on dotquad.app for the full lookup.\n\nA Speed Test widget measures download, upload, latency and jitter to Cloudflare's nearest location, and how much latency rises while the line is busy. On Wi-Fi it reads your Mac's link rate and signal to tell you when Wi-Fi is the limit.\n\nIt adds a Command Center tile with your IP and a VPN dot, and tools for AI apps through Droppy's MCP server: my_public_ip, am_i_on_vpn, my_local_network and speed_test.\n\nNothing is sent until you turn lookups on. After that, Dotquad Lite asks dotquad.app only while the widget or tile is on screen, at most once every 5 minutes and once after the network changes. A speed test runs only when you start one. Nothing about you is stored, on your Mac or on the server, beyond a count of requests.",
   "category": "system",
   "kit": {
     "abi": 1,
@@ -21,14 +21,14 @@
     "shelf-write"
   ],
   "capabilityReasons": {
-    "network-client": "Sends your public IP to dotquad.app to look up its location and network, after you turn lookups on. With a No internet switch on, asks captive.apple.com, the page macOS uses, whether the internet works.",
+    "network-client": "Sends your public IP to dotquad.app to look up its location and network, after you turn lookups on. With a No internet switch on, asks captive.apple.com, the page macOS uses, whether the internet works. When you start a speed test, moves test data to and from speed.dotquad.app.",
     "menu-bar": "Shows your IP and VPN status as a Command Center tile.",
-    "clipboard-write": "Copies your IP when you press Copy.",
-    "notch-banner": "Shows alerts as a notification, if you choose that or the island is busy, and only if you turn alerts on.",
-    "global-shortcuts": "A shortcut, ⌃⌥D unless you change it, that opens the Look Up widget from anywhere.",
-    "shelf-write": "Opens the shelf on the Look Up widget when you press its shortcut or a Look Up button.",
+    "clipboard-write": "Copies your IP, or a speed test's result, when you press Copy.",
+    "notch-banner": "Shows alerts as a notification, if you choose that or the island is busy, and only if you turn alerts on. A speed test that ends with its widget closed shows its result the same way.",
+    "global-shortcuts": "A shortcut, ⌃⌥D unless you change it, that opens the Look Up widget from anywhere, and one with no keys until you set them that runs a speed test.",
+    "shelf-write": "Opens the shelf on the Look Up or Speed Test widget when you press its shortcut or a button that opens it.",
     "lock-screen": "Shows VPN on or off and your country on Droppy's lock screen, if you turn it on.",
-    "hud": "Shows alerts as a HUD in the island when your public or local IP changes, or your VPN turns on or off, if you turn those alerts on."
+    "hud": "Shows alerts as a HUD in the island when your public or local IP changes, or your VPN turns on or off, if you turn those alerts on, and a speed test's result when it finishes with its widget closed."
   },
   "surfaces": [
     "shelf-widget",
@@ -58,6 +58,10 @@
     "location",
     "network",
     "asn",
-    "dotquad"
+    "dotquad",
+    "speed test",
+    "internet speed",
+    "latency",
+    "bufferbloat"
   ]
 }
