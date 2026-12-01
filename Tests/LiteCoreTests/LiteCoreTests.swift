@@ -358,6 +358,43 @@ private let sample = LiteMe(
         #expect(!IPChange.moved(from: wifi, to: wifi))
     }
 
+    /// Cloudflare WARP: Wi-Fi stays primary, the internet goes through utun3.
+    private let warp = LocalNetwork(interface: "en0", kind: "Wi-Fi", ipv4: "192.168.1.5", ipv6: nil, router: "192.168.1.1", dns: [],
+                                    tunnel: "utun3", tunnelIPv4: "172.16.0.2")
+
+    @Test func tunnelBesideThePrimaryInterface() {
+        #expect(warp.isTunnel && !warp.primaryIsTunnel)
+        #expect(warp.tunnelName == "Cloudflare WARP")
+        let other = LocalNetwork(interface: "en0", kind: "Wi-Fi", ipv4: "192.168.1.5", ipv6: nil, router: nil, dns: [],
+                                 tunnel: "utun5", tunnelIPv4: "10.64.0.9")
+        #expect(other.tunnelName == "utun5")
+        #expect(tunnel.tunnelName == "utun4" && tunnel.primaryIsTunnel)
+        #expect(!wifi.isTunnel)
+    }
+
+    @Test func warpOnAndOff() {
+        let on = IPChange.tunnelAlert(old: wifi, new: warp)
+        #expect(on?.title == "VPN is on" && on?.body == "Internet traffic goes through Cloudflare WARP now.")
+        let off = IPChange.tunnelAlert(old: warp, new: wifi)
+        #expect(off?.title == "VPN is off" && off?.body == "Back on Wi-Fi · 192.168.1.5")
+        #expect(IPChange.moved(from: wifi, to: warp) && IPChange.moved(from: warp, to: wifi))
+    }
+
+    @Test func localChangesStillCountUnderWARP() {
+        let moved = LocalNetwork(interface: "en0", kind: "Wi-Fi", ipv4: "10.0.0.7", ipv6: nil, router: "10.0.0.1", dns: [],
+                                 tunnel: "utun3", tunnelIPv4: "172.16.0.2")
+        #expect(IPChange.localAlert(old: warp, new: moved)?.title == "Local IP changed")
+        #expect(IPChange.localAlert(old: wifi, new: warp) == nil)
+    }
+
+    @Test func addressOwner() {
+        let all = ["en0": ["192.168.1.5", "fe80::1%en0"], "utun3": ["172.16.0.2", "2606:4700:110:8c7d::1"], "utun0": ["fe80::2%utun0"]]
+        #expect(LocalNetwork.owner(of: "172.16.0.2", in: all) == "utun3")
+        #expect(LocalNetwork.owner(of: "2606:4700:110:8C7D::1", in: all) == "utun3")
+        #expect(LocalNetwork.owner(of: "fe80::1%en0", in: all) == "en0")
+        #expect(LocalNetwork.owner(of: "203.0.113.9", in: all) == nil)
+    }
+
     @Test func vpnAlertSaysTheNewIP() {
         let on = IPChange.tunnelAlert(old: wifi, new: tunnel)!
         let moved = IPChange.withPublic(on, before: me("1.1.1.1", vpn: false), after: me("2.2.2.2", vpn: true))

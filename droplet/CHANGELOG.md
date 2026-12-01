@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- The VPN alert, the VPN shield and the speed test's VPN note now catch VPNs that route the internet through their tunnel while Wi-Fi stays the main connection, such as Cloudflare WARP. The alert names WARP. Local IP alerts keep working while one is on.
+
 ## [1.1.0] - 2026-11-29
 
 - A Speed Test widget: download, upload, latency and jitter to Cloudflare's nearest location at speed.dotquad.app, measured the same way as the speed test on dotquad.app, and how much latency rises while the line is busy, graded as on the website. While it runs, a route from you to the server with a dot for each round trip, packets that stream with the traffic, and speed over time, turning amber when latency rises more than 100 ms under load. Copy as text, and open the speed test on dotquad.app.

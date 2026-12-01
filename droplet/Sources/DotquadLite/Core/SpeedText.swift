@@ -70,7 +70,7 @@ public struct WiFiLink: Equatable, Sendable, Codable {
 public struct SpeedContext: Equatable, Sendable {
     /// "Wi-Fi", "Ethernet", or nil.
     public var interfaceKind: String?
-    /// The Mac sends everything through a tunnel.
+    /// The Mac sends internet traffic through a tunnel.
     public var throughTunnel: Bool
     /// dotquad.app flags the public IP as a VPN's.
     public var vpnAddress: Bool

@@ -88,8 +88,8 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     @Published private(set) var isLoading = false
     /// This Mac's side of the network. Read locally, so it needs no consent.
     @Published private(set) var localNetwork: LocalNetwork?
-    /// The last local network that had an address and wasn't a VPN's
-    /// tunnel, for the local alert.
+    /// The last local network that had an address and whose primary
+    /// interface wasn't a VPN's tunnel, for the local alert.
     private var lastLocalWithAddress: LocalNetwork?
     /// The last network the Mac was online with, for the tunnel alert.
     private var lastOnline: LocalNetwork?
@@ -502,7 +502,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         // Compare with the last address seen, so offline and back on the
         // same address says nothing.
         if alertsLocal, let alert = IPChange.localAlert(old: lastLocalWithAddress, new: now) { show(alert) }
-        if let now, now.address != nil, !now.isTunnel { lastLocalWithAddress = now }
+        if let now, now.address != nil, !now.primaryIsTunnel { lastLocalWithAddress = now }
         localNetwork = now
         updateActivity()
     }
