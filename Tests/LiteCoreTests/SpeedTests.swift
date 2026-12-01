@@ -79,6 +79,9 @@ private final class FakeLine: SpeedTransport {
     let down: Double, up: Double, idleMs: Double, loadedMs: Double
     var clock = 0.0
     var busy = 0
+    /// Whether a transfer has started. Round trips after that are the
+    /// loaded ones: the engine only pings while a phase loads the line.
+    var loading = false
     var largestUpload = 0
     /// The Worker wants a pass this line doesn't have.
     var refusesUploads = false
@@ -95,6 +98,7 @@ private final class FakeLine: SpeedTransport {
     }
 
     private func transfer(_ bytes: Int, _ line: Double) async -> SpeedTransfer {
+        loading = true
         busy += 1
         await Task.yield()
         // Transfers in flight together share the line, as on a real one.
@@ -108,7 +112,9 @@ private final class FakeLine: SpeedTransport {
     func location() async -> SpeedServer? { iad }
     func ping() async throws -> Double {
         await Task.yield()
-        return busy > 0 ? loadedMs : idleMs
+        // Not `busy`: transfers here finish in one yield, so a round trip
+        // could land between two of them and read idle mid-phase.
+        return loading ? loadedMs : idleMs
     }
     func download(_ bytes: Int) async throws -> SpeedTransfer { await transfer(bytes, down) }
     func upload(_ bytes: Int, idleRttMs: Double) async throws -> SpeedTransfer {
