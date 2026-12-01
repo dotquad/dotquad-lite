@@ -67,13 +67,14 @@ public enum IPChange {
         vpnChanges: Bool = true,
         vpnAnnounced: Bool = false
     ) -> IPAlert? {
-        guard let old, old.ip != new.ip || old.vpn != new.vpn else { return nil }
+        guard let old, old.ip != new.ip || old.vpn != new.vpn || old.relay != new.relay else { return nil }
         let details = [LiteText.shortPlace(new), new.owner].compactMap { $0 }.joined(separator: " · ")
         let move = old.ip == new.ip ? new.ip : "\(old.ip) → \(new.ip)"
         let body = details.isEmpty ? move : "\(move)\n\(details)"
 
-        if vpnChanges, !vpnAnnounced, old.vpn == true, new.vpn == false { return .vpnOff(body) }
-        if vpnChanges, !vpnAnnounced, old.vpn != true, new.vpn == true { return .vpnOn(body) }
+        // A relay such as Cloudflare WARP counts: websites see its address, not this Mac's.
+        if vpnChanges, !vpnAnnounced, old.hidesAddress, new.vpn == false, new.relay == nil { return .vpnOff(body) }
+        if vpnChanges, !vpnAnnounced, !old.hidesAddress, new.hidesAddress { return .vpnOn(body) }
         guard ipChanges, old.ip != new.ip else { return nil }
         return IPAlert(kind: .publicIP, title: "Public IP changed", body: body, symbol: "network", short: "New IP")
     }
