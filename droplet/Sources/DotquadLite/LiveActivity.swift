@@ -70,7 +70,7 @@ extension DotquadLiteDroplet: LiveActivityProviding {
     /// Whether the VPN is on, as far as Dotquad Lite can tell.
     var vpnIsOn: Bool {
         if localNetwork?.isTunnel == true { return true }
-        return lookupsOn && result?.vpn == true
+        return lookupsOn && result?.hidesAddress == true
     }
 
     /// What the activity is about now: No internet comes first, since it's

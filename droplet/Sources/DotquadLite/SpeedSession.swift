@@ -152,7 +152,7 @@ final class SpeedSession: ObservableObject {
         var context = SpeedContext(
             interfaceKind: droplet.localNetwork?.kind,
             throughTunnel: droplet.localNetwork?.isTunnel ?? false,
-            vpnAddress: droplet.lookupsOn && droplet.result?.vpn == true,
+            vpnAddress: droplet.lookupsOn && droplet.result?.hidesAddress == true,
             metered: droplet.pathMetered
         )
         let readsWiFi = droplet.localNetwork?.symbol == "wifi"

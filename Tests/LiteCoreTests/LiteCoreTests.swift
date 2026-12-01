@@ -29,6 +29,12 @@ private let sample = LiteMe(
         #expect(me.vpn == nil)
     }
 
+    @Test func decodesTheRelay() throws {
+        let body = #"{"ip":"104.28.1.10","city":null,"country":"US","asn":13335,"owner":"Cloudflare, Inc.","vpn":false,"hosting":false,"relay":"Cloudflare WARP"}"#
+        let me = try LiteClient.parse(data: Data(body.utf8), response: response(200), now: now)
+        #expect(me.relay == "Cloudflare WARP" && me.hidesAddress)
+    }
+
     @Test func refusesABadBody() {
         #expect(throws: LiteError.badResponse) {
             try LiteClient.parse(data: Data("<html>".utf8), response: response(200), now: now)
@@ -139,6 +145,11 @@ private let sample = LiteMe(
         #expect(LiteText.network(hosting) == "AS16276")
         #expect(LiteText.badge(hosting) == .hosting)
         #expect(LiteText.vpnStatus(hosting) == "No VPN")
+        let relay = LiteMe(ip: "x", city: nil, country: nil, asn: 36183, owner: nil, vpn: false, hosting: true,
+                           relay: "iCloud Private Relay")
+        #expect(LiteText.badge(relay) == .relay && LiteText.chip(relay) == "Relay")
+        #expect(LiteText.vpnStatus(relay) == "Relay: iCloud Private Relay")
+        #expect(!hosting.hidesAddress && sample.hidesAddress)
     }
 
     @Test func updatedAgo() {
@@ -393,6 +404,21 @@ private let sample = LiteMe(
         #expect(LocalNetwork.owner(of: "2606:4700:110:8C7D::1", in: all) == "utun3")
         #expect(LocalNetwork.owner(of: "fe80::1%en0", in: all) == "en0")
         #expect(LocalNetwork.owner(of: "203.0.113.9", in: all) == nil)
+    }
+
+    private func warpMe(_ ip: String) -> LiteMe {
+        LiteMe(ip: ip, city: nil, country: "US", asn: 13335, owner: "Cloudflare, Inc.", vpn: false, hosting: false,
+               relay: "Cloudflare WARP")
+    }
+
+    @Test func aRelayTurningOnOrOffIsTheVPNAlert() {
+        #expect(IPChange.publicAlert(old: me("1.1.1.1", vpn: false), new: warpMe("3.3.3.3"))?.title == "VPN is on")
+        #expect(IPChange.publicAlert(old: warpMe("3.3.3.3"), new: me("1.1.1.1", vpn: false))?.title == "VPN is off")
+        // The Mac's tunnel already said it.
+        #expect(IPChange.publicAlert(old: me("1.1.1.1", vpn: false), new: warpMe("3.3.3.3"), vpnAnnounced: true)?.title
+                == "Public IP changed")
+        // Moving from a VPN to a relay keeps the address hidden: just a new IP.
+        #expect(IPChange.publicAlert(old: me("1.1.1.1", vpn: true), new: warpMe("3.3.3.3"))?.title == "Public IP changed")
     }
 
     @Test func vpnAlertSaysTheNewIP() {

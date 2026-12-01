@@ -23,6 +23,9 @@ public struct LiteMe: Codable, Equatable, Sendable {
     /// Null while the API's privacy lists are loading.
     public let vpn: Bool?
     public let hosting: Bool?
+    /// The relay service the address is an exit of, for example
+    /// "Cloudflare WARP" or "iCloud Private Relay". Missing from older servers.
+    public let relay: String?
     /// Where the data places the address, to 0.1°. Missing from older servers,
     /// and when the data has no city.
     public let latitude: Double?
@@ -36,6 +39,7 @@ public struct LiteMe: Codable, Equatable, Sendable {
         owner: String?,
         vpn: Bool?,
         hosting: Bool?,
+        relay: String? = nil,
         latitude: Double? = nil,
         longitude: Double? = nil
     ) {
@@ -46,14 +50,20 @@ public struct LiteMe: Codable, Equatable, Sendable {
         self.owner = owner
         self.vpn = vpn
         self.hosting = hosting
+        self.relay = relay
         self.latitude = latitude
         self.longitude = longitude
     }
+
+    /// Whether websites see a VPN's or a relay's address instead of this
+    /// Mac's own: what the VPN shield and the VPN alert are about.
+    public var hidesAddress: Bool { vpn == true || relay != nil }
 }
 
 /// What privacy detection says about the address, for the badge and the VPN dot.
 public enum LiteBadge: String, Equatable, Sendable {
     case vpn = "VPN"
+    case relay = "Relay"
     case hosting = "Hosting"
 }
 
@@ -231,15 +241,19 @@ public enum LiteText {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// VPN wins over hosting: a VPN exit usually sits in a hosting range too.
+    /// VPN and relay win over hosting: their exits usually sit in a hosting
+    /// range too.
     public static func badge(_ me: LiteMe) -> LiteBadge? {
         if me.vpn == true { return .vpn }
+        if me.relay != nil { return .relay }
         if me.hosting == true { return .hosting }
         return nil
     }
 
-    /// "VPN", "No VPN", or "VPN status unknown" while the API's lists load.
+    /// "VPN", "Relay: Cloudflare WARP", "No VPN", or "VPN status unknown"
+    /// while the API's lists load.
     public static func vpnStatus(_ me: LiteMe) -> String {
+        if me.vpn != true, let relay = me.relay { return "Relay: \(relay)" }
         switch me.vpn {
         case true?: return "VPN"
         case false?: return "No VPN"

@@ -24,13 +24,13 @@ extension DotquadLiteDroplet: MCPToolProviding {
             DropletMCPTool(
                 name: "my_public_ip",
                 title: "My public IP",
-                summary: "Returns this Mac's public IP address as dotquad.app sees it: the IP, city and country it appears to be in, the network's ASN and owner, and whether it's a VPN or hosting address. Takes no arguments. Needs Dotquad Lite's lookups turned on.",
+                summary: "Returns this Mac's public IP address as dotquad.app sees it: the IP, city and country it appears to be in, the network's ASN and owner, whether it's a VPN or hosting address, and the relay it comes through, such as Cloudflare WARP. Takes no arguments. Needs Dotquad Lite's lookups turned on.",
                 inputSchemaJSON: Self.noArguments
             ),
             DropletMCPTool(
                 name: "am_i_on_vpn",
                 title: "Am I on a VPN",
-                summary: "Says whether this Mac's public IP belongs to a VPN. Returns vpn (true, false or null when unknown), hosting (whether the address is in a hosting range) and the network's name. Takes no arguments. Needs Dotquad Lite's lookups turned on.",
+                summary: "Says whether this Mac's public IP belongs to a VPN. Returns vpn (true, false or null when unknown), relay (the relay service, such as Cloudflare WARP or iCloud Private Relay, or null), hosting (whether the address is in a hosting range) and the network's name. Takes no arguments. Needs Dotquad Lite's lookups turned on.",
                 inputSchemaJSON: Self.noArguments
             ),
             DropletMCPTool(
@@ -83,12 +83,14 @@ extension DotquadLiteDroplet: MCPToolProviding {
                 "asn": me.asn,
                 "owner": me.owner,
                 "vpn": me.vpn,
+                "relay": me.relay,
                 "hosting": me.hosting,
                 "source": "dotquad.app",
             ]
         } else {
             body = [
                 "vpn": me.vpn,
+                "relay": me.relay,
                 "hosting": me.hosting,
                 "network": me.owner,
                 "asn": me.asn,
