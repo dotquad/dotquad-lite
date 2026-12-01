@@ -1,7 +1,7 @@
 {
   "id": "dotquad-lite",
   "name": "Dotquad Lite",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "summary": "Your public IP, if it's a VPN, and a speed test",
   "description": "Dotquad Lite shows your Mac's public IP on the shelf: where it appears to be, the network that owns it, and whether it's a VPN or hosting address. Copy the IP with one click, or open it on dotquad.app for the full lookup.\n\nA Speed Test widget measures download, upload, latency and jitter to Cloudflare's nearest location, and how much latency rises while the line is busy. On Wi-Fi it reads your Mac's link rate and signal to tell you when Wi-Fi is the limit.\n\nIt adds a Command Center tile with your IP and a VPN dot, and tools for AI apps through Droppy's MCP server: my_public_ip, am_i_on_vpn, my_local_network and speed_test.\n\nNothing is sent until you turn lookups on. After that, Dotquad Lite asks dotquad.app only while the widget or tile is on screen, at most once every 5 minutes and once after the network changes. A speed test runs only when you start one. Nothing about you is stored, on your Mac or on the server, beyond a count of requests.",
   "category": "system",
