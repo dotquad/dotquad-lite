@@ -70,10 +70,10 @@ public enum LiteText {
         "After each network change Dotquad Lite asks dotquad.app, even with the widget closed."
 
     public static let vpnAlertNote =
-        "When your Mac starts or stops sending everything through a VPN, or dotquad.app sees your public IP become a VPN's or stop being one. After each network change Dotquad Lite asks dotquad.app, even with the widget closed."
+        "When your Mac starts or stops sending internet traffic through a VPN, including one like Cloudflare WARP, or dotquad.app sees your public IP become a VPN's or stop being one. After each network change Dotquad Lite asks dotquad.app, even with the widget closed."
 
     public static let vpnAlertLocalNote =
-        "When your Mac starts or stops sending everything through a VPN. Read from this Mac; nothing is sent. Turn on \"Look up my public IP\" to also catch VPNs dotquad.app recognizes."
+        "When your Mac starts or stops sending internet traffic through a VPN, including one like Cloudflare WARP. Read from this Mac; nothing is sent. Turn on \"Look up my public IP\" to also catch VPNs dotquad.app recognizes."
 
     public static let localAlertNote =
         "Read from this Mac; nothing is sent."

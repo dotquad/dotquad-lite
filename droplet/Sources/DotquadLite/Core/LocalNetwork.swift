@@ -8,7 +8,9 @@
 //
 //  The primary interface, the router and the DNS servers come from the
 //  System Configuration store (what System Settings, Network shows); the
-//  addresses from getifaddrs.
+//  addresses from getifaddrs. Which interface carries internet traffic comes
+//  from the kernel's route lookup, by connecting a UDP socket to a public
+//  address, which sends nothing.
 //
 
 import Foundation
@@ -25,23 +27,51 @@ public struct LocalNetwork: Codable, Equatable, Sendable {
     public let ipv6: String?
     public let router: String?
     public let dns: [String]
+    /// The tunnel that carries internet traffic when it isn't the primary
+    /// interface, for example "utun3" for Cloudflare WARP, which routes
+    /// through its tunnel without becoming the primary interface.
+    public let tunnel: String?
+    /// The tunnel's own IPv4 address, which names some VPNs.
+    public let tunnelIPv4: String?
 
-    public init(interface: String, kind: String?, ipv4: String?, ipv6: String?, router: String?, dns: [String]) {
+    public init(
+        interface: String, kind: String?, ipv4: String?, ipv6: String?, router: String?, dns: [String],
+        tunnel: String? = nil, tunnelIPv4: String? = nil
+    ) {
         self.interface = interface
         self.kind = kind
         self.ipv4 = ipv4
         self.ipv6 = ipv6
         self.router = router
         self.dns = dns
+        self.tunnel = tunnel
+        self.tunnelIPv4 = tunnelIPv4
     }
 
     /// The local address to show and copy: IPv4 first.
     public var address: String? { ipv4 ?? ipv6 }
 
-    /// Whether the Mac sends everything through a tunnel: the primary
-    /// interface is a VPN's (utun, ipsec, ppp). A VPN that only carries some
-    /// traffic leaves the primary interface alone, so it isn't seen here.
-    public var isTunnel: Bool { Self.isTunnel(interface) }
+    /// Whether the Mac sends internet traffic through a tunnel: the primary
+    /// interface is a VPN's (utun, ipsec, ppp), or a VPN routes the internet
+    /// through its own tunnel beside it, as Cloudflare WARP does. A VPN that
+    /// only carries its own network's traffic, such as a work VPN or
+    /// Tailscale without an exit node, doesn't count.
+    public var isTunnel: Bool { primaryIsTunnel || tunnel != nil }
+
+    /// Whether the primary interface itself is a tunnel, so its address is
+    /// the tunnel's and not the network's.
+    public var primaryIsTunnel: Bool { Self.isTunnel(interface) }
+
+    /// The tunnel to name in an alert: "Cloudflare WARP" when it's WARP's,
+    /// otherwise its BSD name.
+    public var tunnelName: String {
+        if tunnelIPv4 == Self.warpIPv4 { return "Cloudflare WARP" }
+        return tunnel ?? interface
+    }
+
+    /// The address Cloudflare WARP gives its tunnel unless an organization
+    /// sets its own.
+    static let warpIPv4 = "172.16.0.2"
 
     /// Whether a BSD name is a tunnel's.
     public static func isTunnel(_ bsd: String) -> Bool {
@@ -79,15 +109,90 @@ public extension LocalNetwork {
         guard let primary = (ipv4State?["PrimaryInterface"] ?? ipv6State?["PrimaryInterface"]) as? String else {
             return nil
         }
-        let addresses = interfaceAddresses()[primary] ?? []
+        let all = interfaceAddresses()
+        let addresses = all[primary] ?? []
+        let tunnel = isTunnel(primary) ? nil : internetTunnel(all)
         return LocalNetwork(
             interface: primary,
             kind: interfaceKinds()[primary] ?? (isTunnel(primary) ? "VPN" : nil),
             ipv4: pickIPv4(addresses),
             ipv6: pickIPv6(addresses),
             router: (ipv4State?["Router"] as? String) ?? (ipv6State?["Router"] as? String).flatMap(Self.usefulIPv6),
-            dns: (dnsState?["ServerAddresses"] as? [String] ?? []).filter { !$0.isEmpty }
+            dns: (dnsState?["ServerAddresses"] as? [String] ?? []).filter { !$0.isEmpty },
+            tunnel: tunnel,
+            tunnelIPv4: tunnel.flatMap { all[$0] }.flatMap(pickIPv4)
         )
+    }
+
+    /// Public addresses to ask the kernel about. Nothing is sent to them.
+    private static let probes = ["8.8.8.8", "2001:4860:4860::8888"]
+
+    /// The tunnel that carries traffic to the internet, if any: the
+    /// interface the kernel picks for a public address, when it's a tunnel's.
+    private static func internetTunnel(_ addresses: [String: [String]]) -> String? {
+        for probe in probes {
+            guard let source = sourceAddress(toward: probe) else { continue }
+            if let name = owner(of: source, in: addresses), isTunnel(name) { return name }
+        }
+        return nil
+    }
+
+    /// The interface an address belongs to.
+    static func owner(of address: String, in addresses: [String: [String]]) -> String? {
+        let bare = { (a: String) in a.split(separator: "%", maxSplits: 1).first.map(String.init) ?? a }
+        let wanted = bare(address).lowercased()
+        return addresses.first { $0.value.contains { bare($0).lowercased() == wanted } }?.key
+    }
+
+    /// The local address the kernel would send from to reach `host`.
+    /// Connecting a UDP socket only looks up the route; no packet leaves.
+    private static func sourceAddress(toward host: String) -> String? {
+        var storage = sockaddr_storage()
+        let length: socklen_t
+        let family: Int32
+        if host.contains(":") {
+            var sin6 = sockaddr_in6()
+            sin6.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            sin6.sin6_family = sa_family_t(AF_INET6)
+            sin6.sin6_port = in_port_t(53).bigEndian
+            guard inet_pton(AF_INET6, host, &sin6.sin6_addr) == 1 else { return nil }
+            withUnsafeBytes(of: sin6) { raw in
+                withUnsafeMutableBytes(of: &storage) { $0.copyMemory(from: raw) }
+            }
+            length = socklen_t(MemoryLayout<sockaddr_in6>.size)
+            family = AF_INET6
+        } else {
+            var sin = sockaddr_in()
+            sin.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            sin.sin_family = sa_family_t(AF_INET)
+            sin.sin_port = in_port_t(53).bigEndian
+            guard inet_pton(AF_INET, host, &sin.sin_addr) == 1 else { return nil }
+            withUnsafeBytes(of: sin) { raw in
+                withUnsafeMutableBytes(of: &storage) { $0.copyMemory(from: raw) }
+            }
+            length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            family = AF_INET
+        }
+        let fd = socket(family, SOCK_DGRAM, IPPROTO_UDP)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        let connected = withUnsafePointer(to: &storage) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, length) }
+        }
+        guard connected == 0 else { return nil }
+        var local = sockaddr_storage()
+        var localLength = socklen_t(MemoryLayout<sockaddr_storage>.size)
+        let named = withUnsafeMutablePointer(to: &local) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &localLength) }
+        }
+        guard named == 0 else { return nil }
+        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        let ok = withUnsafePointer(to: &local) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getnameinfo($0, localLength, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            }
+        }
+        return ok == 0 ? String(cString: host) : nil
     }
 
     /// Every interface's addresses, by BSD name, as strings.

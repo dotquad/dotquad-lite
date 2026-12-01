@@ -78,14 +78,14 @@ public enum IPChange {
         return IPAlert(kind: .publicIP, title: "Public IP changed", body: body, symbol: "network", short: "New IP")
     }
 
-    /// The alert for the Mac starting or stopping sending everything through
-    /// a tunnel, or nil. Read from the Mac, so it needs no lookup, and it
+    /// The alert for the Mac starting or stopping sending internet traffic
+    /// through a tunnel, or nil. Read from the Mac, so it needs no lookup, and it
     /// works for a VPN dotquad.app doesn't know, such as one you run yourself.
     /// `old` is the last network the Mac was online with.
     public static func tunnelAlert(old: LocalNetwork?, new: LocalNetwork?) -> IPAlert? {
         guard let old, let new, old.isTunnel != new.isTunnel else { return nil }
         if new.isTunnel {
-            return .vpnOn("Everything goes through \(new.interface) now.")
+            return .vpnOn("Internet traffic goes through \(new.tunnelName) now.")
         }
         let back = [new.kind, new.address].compactMap { $0 }.joined(separator: " · ")
         return .vpnOff(back.isEmpty ? "Traffic no longer goes through the VPN." : "Back on \(back)")
@@ -97,6 +97,7 @@ public enum IPChange {
     /// change of DNS servers alone isn't a move.
     public static func moved(from old: LocalNetwork, to new: LocalNetwork) -> Bool {
         old.interface != new.interface || old.ipv4 != new.ipv4 || old.ipv6 != new.ipv6 || old.router != new.router
+            || old.tunnel != new.tunnel || old.tunnelIPv4 != new.tunnelIPv4
     }
 
     /// The VPN alert with the public IP dotquad.app saw before and after,
@@ -123,11 +124,13 @@ public enum IPChange {
     }
 
     /// The alert for a new local address, or nil. Going offline, coming back
-    /// with the same address, or a VPN's tunnel taking over isn't a change:
-    /// the tunnel has its own alert.
+    /// with the same address, or a VPN's tunnel taking over the primary
+    /// interface isn't a change: the tunnel has its own alert. A tunnel beside
+    /// the primary interface, like WARP's, leaves its address alone, so
+    /// changes still count.
     public static func localAlert(old: LocalNetwork?, new: LocalNetwork?) -> IPAlert? {
-        guard let old, !old.isTunnel, let before = old.address,
-              let new, !new.isTunnel, let after = new.address, before != after else { return nil }
+        guard let old, !old.primaryIsTunnel, let before = old.address,
+              let new, !new.primaryIsTunnel, let after = new.address, before != after else { return nil }
         let place = new.kind ?? new.interface
         return IPAlert(
             kind: .localIP,
