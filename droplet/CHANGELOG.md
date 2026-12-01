@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.2.0] - 2026-12-01
 
 - A Relay chip when dotquad.app sees your public IP as a Cloudflare WARP or iCloud Private Relay exit. A relay counts as a VPN for the shield, the VPN alert and the speed test, and the AI tools return it as `relay`.
 - The VPN alert, the VPN shield and the speed test's VPN note now catch VPNs that route the internet through their tunnel while Wi-Fi stays the main connection, such as Cloudflare WARP. The alert names WARP. Local IP alerts keep working while one is on.

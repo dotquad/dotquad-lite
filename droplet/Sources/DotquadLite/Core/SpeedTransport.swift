@@ -73,7 +73,7 @@ public final class URLSessionSpeedTransport: SpeedTransport {
     private let session: URLSession
     private let pass: String?
     /// The Worker lets clients without a browser Origin in when they name
-    /// themselves Dotquad: "DotquadLite/1.1.0 (speed test)".
+    /// themselves Dotquad: "DotquadLite/1.2.0 (speed test)".
     private let userAgent: String
     /// Random bytes, so nothing on the way can compress an upload. Made for
     /// this test and let go with it.
