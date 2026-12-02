@@ -40,9 +40,13 @@ public enum SpeedPass {
     /// from the website's.
     public static let endpoint = URL(string: "https://api.dotquad.app/lite/speed")!
 
+    /// One session for every pass request, made once and reused, rather than
+    /// a new one per test that's never invalidated.
+    public static let session = LiteClient.makeSession()
+
     /// The pass, nil to run without one, or `SpeedFailure.rateLimited` when
     /// the API says this address has run today's tests.
-    public static func fetch(userAgent: String, session: URLSession = LiteClient.makeSession()) async throws -> String? {
+    public static func fetch(userAgent: String, session: URLSession = SpeedPass.session) async throws -> String? {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 5

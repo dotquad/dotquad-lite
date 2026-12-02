@@ -91,6 +91,8 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     /// The last local network that had an address and whose primary
     /// interface wasn't a VPN's tunnel, for the local alert.
     private var lastLocalWithAddress: LocalNetwork?
+    /// Counts local reads, so a slow one never overwrites a newer answer.
+    private var localReadGeneration = 0
     /// The last network the Mac was online with, for the tunnel alert.
     private var lastOnline: LocalNetwork?
     /// When the Mac's tunnel last said the VPN changed, so dotquad.app's
@@ -486,9 +488,25 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         networkDidChange()
     }
 
-    /// Re-reads the interface, addresses, router and DNS. Local and cheap.
+    /// Re-reads the interface, addresses, router and DNS, off the main
+    /// thread, and applies the answer back here.
     func refreshLocalNetwork() {
-        let now = LocalNetwork.read()
+        Task { @MainActor [weak self] in await self?.refreshLocalNetworkNow() }
+    }
+
+    /// The same, for callers that need the answer (the MCP tool). Only the
+    /// newest read applies, and none after the Droplet stops.
+    @discardableResult
+    func refreshLocalNetworkNow() async -> LocalNetwork? {
+        localReadGeneration += 1
+        let generation = localReadGeneration
+        let now = await LocalNetwork.readInBackground()
+        guard generation == localReadGeneration, host != nil else { return localNetwork }
+        applyLocalNetwork(now)
+        return now
+    }
+
+    private func applyLocalNetwork(_ now: LocalNetwork?) {
         guard now != localNetwork else { return }
         if let now {
             // Compare with the last network the Mac was online with, so a

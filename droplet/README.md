@@ -22,13 +22,14 @@ The VPN dot is amber on a VPN or hosting address and teal otherwise. It's hollow
 
 ## Turning it on
 
-Dotquad Lite sends nothing until you agree, or until you start a speed test. The local half of the widget (local IP, router, DNS) works from the start, because it's read from your Mac and never sent. The first time you open the widget, it says what it sends and offers **Turn On**. You can switch it off anytime in Droppy Settings, Dotquad Lite, "Look up my public IP". Switching it off also forgets the last answer.
+Dotquad Lite sends nothing to dotquad.app until you agree, or until you start a speed test. The No internet switches have their own check, off until you turn one on: it asks captive.apple.com, not dotquad.app. The local half of the widget (local IP, router, DNS) works from the start, because it's read from your Mac and never sent. The first time you open the widget, it says what it sends and offers **Turn On**. You can switch it off anytime in Droppy Settings, Dotquad Lite, "Look up my public IP". Switching it off also forgets the last answer.
 
 ## Privacy
 
 - **What's sent:** one request to `https://api.dotquad.app/lite/me`, which answers with your IP's place to about 11 km (0.1°) for the map, never finer than the city it names. dotquad.app sees your public IP, as any website you visit does, and a `User-Agent: DotquadLite/<version>` header used to count requests. No account, key, cookie or device ID.
 - **When:** only while the widget or the tile is on screen, at most once every 5 minutes, plus once after your network changes (after a random wait of up to 30 seconds). With public IP or VPN alerts on, that after-a-change request goes out even when the widget is closed, and once when Droppy starts. An AI app's tool call also asks, using the same 5-minute limit.
 - **Speed test:** only when you start one, or an AI app you allowed in Droppy runs `speed_test`. First one request to `https://api.dotquad.app/lite/speed` for a pass that counts the test; then test data to and from `speed.dotquad.app`, Cloudflare's nearest location: files down, random data up, which the server counts and throws away. A fast line moves up to 1.3 GB, a metered one up to 520 MB. The result is worked out on your Mac, kept in memory until Droppy quits, and never sent. Your Wi-Fi link rate, signal and band are read from your Mac with CoreWLAN; the network's name isn't read, so no Location permission is needed.
+- **No internet check:** only with the No internet alert or live activity on, each off by default and separate from lookups. It asks `http://captive.apple.com/hotspot-detect.html`, the page macOS itself checks when it joins a network, after network changes and every 2 minutes (every 15 seconds while the internet is out). It sends nothing about you, and dotquad.app isn't involved.
 - **What's never sent:** your local IP, router and DNS servers, and your Wi-Fi details. They're read from your Mac to show them, and only an AI app you allowed in Droppy can ask for them.
 - **What's kept:** nothing about you, on your Mac or on the server, beyond a count of requests. The last answer lives in memory only and is gone when Droppy quits.
 
@@ -42,6 +43,12 @@ Dotquad Lite sends nothing until you agree, or until you start a speed test. The
 - `lock-screen`: for the lock screen row, if you turn it on.
 - `global-shortcuts`: for the shortcut that opens Look Up.
 - `shelf-write`: to open the shelf on the Look Up widget.
+
+## Credits
+
+- **Map:** the dot map is sampled from [Natural Earth](https://www.naturalearthdata.com)'s 1:110m land (public domain), through [world-atlas](https://github.com/topojson/world-atlas) (ISC).
+- **IP data:** [IPinfo](https://ipinfo.io) (CC BY-SA 4.0) and [DB-IP](https://db-ip.com) (CC BY 4.0), used by dotquad.app to answer lookups. None of it ships in the Droplet.
+- **No third-party code.** Full details in [NOTICE.md](NOTICE.md).
 
 ## License
 
