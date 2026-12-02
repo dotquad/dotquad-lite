@@ -209,7 +209,13 @@ final class SpeedSession: ObservableObject {
             droplet.speedDidFinish(result)
             finish(returning: result)
         } catch is CancellationError {
-            // Stopped: nothing to show or keep.
+            // Stopped: stop() has already cleaned up, with nothing to show
+            // or keep. A cancelled request with no Stop behind it (the
+            // system dropped the connection) is a failure, or the test
+            // would stay running with its activity up and a tool call
+            // waiting.
+            guard !Task.isCancelled else { return }
+            fail(.unreachable)
         } catch {
             guard !Task.isCancelled else { return }
             fail(error as? SpeedFailure ?? .unreachable)

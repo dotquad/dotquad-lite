@@ -55,7 +55,7 @@ extension DotquadLiteDroplet: MCPToolProviding {
         try Self.requireNoArguments(argumentsJSON)
         if name == "speed_test" { return try await speedTestAnswer() }
         if name == "my_local_network" {
-            refreshLocalNetwork()
+            await refreshLocalNetworkNow()
             guard let local = localNetwork else { throw ToolMessage("This Mac isn't connected to a network.") }
             return try Self.json([
                 "interface": local.interface,

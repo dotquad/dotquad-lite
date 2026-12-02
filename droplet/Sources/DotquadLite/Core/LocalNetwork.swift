@@ -98,8 +98,21 @@ public struct LocalNetwork: Codable, Equatable, Sendable {
 
 // MARK: - Reading
 
+/// Where the reads run: System Configuration and getifaddrs can block, and
+/// Droppy's main thread is the notch's.
+private let readQueue = DispatchQueue(label: "app.dotquad.lite.local-network", qos: .utility)
+
 public extension LocalNetwork {
+    /// `read()` on a queue of its own, never the caller's thread. For the
+    /// Droplet, which runs on the main actor.
+    static func readInBackground() async -> LocalNetwork? {
+        await withCheckedContinuation { continuation in
+            readQueue.async { continuation.resume(returning: read()) }
+        }
+    }
+
     /// The network on the primary interface, or nil when the Mac is offline.
+    /// Blocking: call `readInBackground()` from the main actor.
     static func read() -> LocalNetwork? {
         let store = SCDynamicStoreCreate(nil, "app.dotquad.lite" as CFString, nil, nil)
         let ipv4State = store.flatMap { SCDynamicStoreCopyValue($0, "State:/Network/Global/IPv4" as CFString) } as? [String: Any]
