@@ -59,10 +59,37 @@ public struct WiFiLink: Equatable, Sendable, Codable {
     }
 
     /// "866 Mbit/s · 5 GHz", the link's row.
-    public var summary: String? {
+    public var summary: String? { summary(.bits) }
+
+    /// The link's row in the chosen unit, so it compares with the download beside it.
+    public func summary(_ unit: RateUnit) -> String? {
         guard let rateMbps, rateMbps > 0 else { return band }
-        let rate = SpeedText.speed(rateMbps)
-        return [ "\(rate.value) \(rate.unit)", band ].compactMap { $0 }.joined(separator: " · ")
+        return [SpeedText.speedLine(rateMbps, unit: unit), band].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// How speeds are shown. Internet plans are sold in megabits a second;
+/// browsers and Finder show downloads in megabytes a second. Eight of the
+/// first make one of the second. The engine and AI tools always use Mbit/s.
+public enum RateUnit: String, CaseIterable, Sendable {
+    case bits
+    case bytes
+
+    /// The picker's words.
+    public var title: String {
+        switch self {
+        case .bits: return "Mbit/s"
+        case .bytes: return "MB/s"
+        }
+    }
+}
+
+extension LocalNetwork {
+    /// The same network as `other`: the same interface, router and tunnel.
+    /// Addresses aren't compared, since IPv6 privacy addresses change by the
+    /// day on a network that hasn't.
+    public func isSameNetwork(as other: LocalNetwork) -> Bool {
+        interface == other.interface && router == other.router && tunnel == other.tunnel
     }
 }
 
@@ -121,30 +148,33 @@ public enum SpeedFinding: Equatable, Sendable {
         return nil
     }
 
+    /// A few words for the widget's last line, in Mbit/s.
+    public var short: String { short(.bits) }
+
     /// A few words for the widget's last line.
-    public var short: String {
+    public func short(_ unit: RateUnit) -> String {
         switch self {
         case .uploadRefused: return "Upload wasn't measured"
         case .bufferbloat(let added): return "Slows a lot when busy: +\(SpeedText.ms(added)) ms"
-        case .wifiLimit(let rate):
-            let r = SpeedText.speed(rate)
-            return "Wi-Fi is likely the limit (\(r.value) \(r.unit) link)"
+        case .wifiLimit(let rate): return "Wi-Fi is likely the limit (\(SpeedText.speedLine(rate, unit: unit)) link)"
         case .weakSignal(let rssi): return "Weak Wi-Fi signal (\(SpeedText.dBm(rssi)))"
         case .vpn: return "Measured through your VPN"
         case .verdict(let grade, _): return SpeedText.verdictTitle(grade)
         }
     }
 
-    /// The full sentence, for the tooltip, the HUD and AI apps.
-    public var detail: String {
+    /// The full sentence, in Mbit/s, for AI apps.
+    public var detail: String { detail(.bits) }
+
+    /// The full sentence, for the details view, the tooltip and the HUD.
+    public func detail(_ unit: RateUnit) -> String {
         switch self {
         case .uploadRefused:
             return "The test server didn't take uploads from Dotquad Lite this time, so only download and latency were measured. Try again later, or run the test on dotquad.app."
         case .bufferbloat(let added):
             return SpeedText.verdictText(.poor, added: added)
         case .wifiLimit(let rate):
-            let r = SpeedText.speed(rate)
-            return "This Mac's Wi-Fi link runs at \(r.value) \(r.unit), and Wi-Fi delivers about half to two thirds of that. Move closer to the router, or use Ethernet, to see what your line can do."
+            return "This Mac's Wi-Fi link runs at \(SpeedText.speedLine(rate, unit: unit)), and Wi-Fi delivers about half to two thirds of that. Move closer to the router, or use Ethernet, to see what your line can do."
         case .weakSignal(let rssi):
             return "The Wi-Fi signal is \(SpeedText.dBm(rssi)). Below about -70 dBm, Wi-Fi slows down and drops more. Move closer to the router, or away from walls and metal."
         case .vpn:
@@ -164,17 +194,35 @@ public enum SpeedFinding: Equatable, Sendable {
 }
 
 public enum SpeedText {
-    /// "94.2" Mbit/s under 10, "412" from 10, "1.24" Gbit/s from 1,000.
-    public static func speed(_ mbps: Double, locale: Locale = .current) -> (value: String, unit: String) {
-        if mbps >= 1000 { return (number(mbps / 1000, digits: 2, locale: locale), "Gbit/s") }
-        return (number(mbps, digits: mbps < 10 ? 1 : 0, locale: locale), "Mbit/s")
+    /// "94.2" Mbit/s under 10, "412" from 10, "1.24" Gbit/s from 1,000. In
+    /// bytes, the same steps: "9.4" MB/s, "51" MB/s, "1.24" GB/s.
+    public static func speed(_ mbps: Double, unit: RateUnit = .bits, locale: Locale = .current) -> (value: String, unit: String) {
+        let value = unit == .bytes ? mbps / 8 : mbps
+        let (small, large) = unit == .bytes ? ("MB/s", "GB/s") : ("Mbit/s", "Gbit/s")
+        if value >= 1000 { return (number(value / 1000, digits: 2, locale: locale), large) }
+        return (number(value, digits: value < 10 ? 1 : 0, locale: locale), small)
     }
 
     /// "412 Mbit/s".
-    public static func speedLine(_ mbps: Double) -> String {
-        let s = speed(mbps)
+    public static func speedLine(_ mbps: Double, unit: RateUnit = .bits) -> String {
+        let s = speed(mbps, unit: unit)
         return "\(s.value) \(s.unit)"
     }
+
+    /// How long ago a test ran: "Just now", "12 min ago", "3 h ago", "2 days ago".
+    public static func age(of date: Date, now: Date = Date()) -> String {
+        let minutes = Int(now.timeIntervalSince(date) / 60)
+        if minutes < 1 { return "Just now" }
+        if minutes < 60 { return "\(minutes) min ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours) h ago" }
+        let days = hours / 24
+        return days == 1 ? "1 day ago" : "\(days) days ago"
+    }
+
+    /// Where the result goes, said once beside it.
+    public static let privacyLine =
+        "Worked out on this Mac and never sent. Gone when Droppy quits."
 
     /// "8.4" under 10 ms, "23" from 10.
     public static func ms(_ value: Double, locale: Locale = .current) -> String {
@@ -219,11 +267,13 @@ public enum SpeedText {
         }
     }
 
-    /// Before a test: what it does and the most data it can use.
+    /// Before a test: how long, the most data it can use, and where the
+    /// result goes. Three short lines in the widget; the server is in the
+    /// stage's label and tooltip.
     public static func intro(caps: SpeedCaps, metered: Bool) -> String {
         metered
-            ? "This network is metered. The test moves up to \(bytes(caps.total)), less on a slow line."
-            : "About 20 seconds to Cloudflare's nearest location. A fast line moves up to \(bytes(caps.total))."
+            ? "This network is metered: up to \(bytes(caps.total)). The result stays on this Mac."
+            : "About 20 seconds, up to \(bytes(caps.total)). The result stays on this Mac."
     }
 
     /// The step under the live number.
@@ -264,16 +314,17 @@ public enum SpeedText {
     }
 
     /// A plain-text copy of the result, as the website's Copy as text.
-    public static func text(_ r: SpeedResult, context: SpeedContext? = nil, km: Int? = nil) -> String {
+    /// Copies what the widget shows, in the same unit.
+    public static func text(_ r: SpeedResult, context: SpeedContext? = nil, km: Int? = nil, unit: RateUnit = .bits) -> String {
         var lines = [
-            "Download: \(speedLine(r.downloadMbps))",
-            "Upload: \(r.uploadMbps.map(speedLine) ?? "not measured")",
+            "Download: \(speedLine(r.downloadMbps, unit: unit))",
+            "Upload: \(r.uploadMbps.map { speedLine($0, unit: unit) } ?? "not measured")",
             "Latency: \(ms(r.rttMs)) ms (jitter \(ms(r.jitterMs)) ms)",
         ]
         if let added = r.addedMs, let grade = r.grade {
             lines.append("Latency under load: +\(ms(added)) ms (\(verdictTitle(grade).lowercased()))")
         }
-        if let wifi = context?.wifi?.summary { lines.append("Wi-Fi link: \(wifi)") }
+        if let wifi = context?.wifi?.summary(unit) { lines.append("Wi-Fi link: \(wifi)") }
         if context?.onVPN == true { lines.append("Through a VPN") }
         if let server = r.server { lines.append("Measured to \(routeLine(server, km: km))") }
         let stamp = ISO8601DateFormatter().string(from: r.testedAt)
@@ -282,15 +333,15 @@ public enum SpeedText {
     }
 
     /// The HUD after a test that finished while the widget was closed.
-    public static func hudBody(_ r: SpeedResult, finding: SpeedFinding?) -> String {
-        let up = r.uploadMbps.map { ", up \(speedLine($0))" } ?? ""
-        let first = "Down \(speedLine(r.downloadMbps))\(up), latency \(ms(r.rttMs)) ms."
+    public static func hudBody(_ r: SpeedResult, finding: SpeedFinding?, unit: RateUnit = .bits) -> String {
+        let up = r.uploadMbps.map { ", up \(speedLine($0, unit: unit))" } ?? ""
+        let first = "Down \(speedLine(r.downloadMbps, unit: unit))\(up), latency \(ms(r.rttMs)) ms."
         guard let finding else { return first }
-        return first + " " + finding.short + "."
+        return first + " " + finding.short(unit) + "."
     }
 
     /// "↓ 412 Mbit/s", for the HUD's strip, where there's room for one number.
-    public static func compact(_ r: SpeedResult) -> String {
-        "\u{2193} \(speedLine(r.downloadMbps))"
+    public static func compact(_ r: SpeedResult, unit: RateUnit = .bits) -> String {
+        "\u{2193} \(speedLine(r.downloadMbps, unit: unit))"
     }
 }

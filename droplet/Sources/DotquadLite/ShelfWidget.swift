@@ -22,7 +22,7 @@
 //
 
 import SwiftUI
-import DroppyKit
+@_weakLinked import DroppyKit
 
 /// The widget's content heights: Droppy adds its own insets.
 private enum MyIPSize {

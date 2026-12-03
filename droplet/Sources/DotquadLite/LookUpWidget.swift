@@ -20,7 +20,7 @@
 //
 
 import SwiftUI
-import DroppyKit
+@_weakLinked import DroppyKit
 
 enum LookUpSize {
     static let singleWidth: CGFloat = 560

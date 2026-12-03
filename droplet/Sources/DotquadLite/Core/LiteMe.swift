@@ -117,7 +117,10 @@ public enum LiteText {
         "Add the Look Up widget to Droppy's shelf: type an IP, a domain or a link, and it opens the right tool on dotquad.app. It also has the network checkup and the VPN test. Press ⌃⌥D from anywhere to open it, or set your own shortcut."
 
     public static let speedNote =
-        "Add the Speed Test widget to Droppy's shelf and press Start Test. It measures download, upload, latency and jitter to Cloudflare's nearest location at speed.dotquad.app in about 20 seconds, and how much latency rises while the line is busy. On Wi-Fi it reads this Mac's link rate and signal to say when Wi-Fi is the limit; that stays on this Mac. A fast line moves up to 1.3 GB, a metered one up to 520 MB. Results stay in memory until Droppy quits. Set a shortcut to run a test from anywhere."
+        "Add the Speed Test widget to Droppy's shelf and press Start Test. In about 20 seconds it measures download, upload, latency and jitter to Cloudflare's nearest location at speed.dotquad.app, and how much latency rises while the line is busy. The result is worked out on this Mac and never sent: dotquad.app only counts that a test ran. Some speed tests keep each result with your IP address, or publish it. On Wi-Fi it reads this Mac's link rate and signal to say when Wi-Fi is the limit; that stays on this Mac too. A fast line moves up to 1.3 GB, a metered one up to 520 MB. Results stay in memory until Droppy quits. Set a shortcut to run a test from anywhere."
+
+    public static let speedUnitNote =
+        "Internet plans are sold in Mbit/s. Browsers and Finder show downloads in MB/s. 8 Mbit/s is 1 MB/s. AI apps always get Mbit/s."
 
     public static let lockScreenNote =
         "A row on Droppy's lock screen: VPN on or No VPN and the country your IP appears in, or No internet when it's out. Your IP stays off it unless you turn it on below."

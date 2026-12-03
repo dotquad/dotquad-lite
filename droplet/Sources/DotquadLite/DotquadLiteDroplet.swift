@@ -14,7 +14,7 @@
 import SwiftUI
 import Combine
 import Network
-import DroppyKit
+@_weakLinked import DroppyKit
 
 // MARK: - Principal
 
@@ -43,6 +43,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     static let internetActivityKey = "internetActivity"
     static let lockScreenKey = "lockScreen"
     static let lockScreenIPKey = "lockScreenIP"
+    static let speedUnitKey = "speedUnit"
 
     private(set) var host: DropletHost?
     private let client = LiteClient(version: DotquadLiteDroplet.version)
@@ -214,6 +215,21 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         AlertStyle(rawValue: host?.preferences.value(forKey: Self.alertStyleKey, default: AlertStyle.hud.rawValue) ?? "") ?? .hud
     }
 
+    /// How speeds are shown: Mbit/s unless the user picks MB/s.
+    var speedUnit: RateUnit {
+        RateUnit(rawValue: host?.preferences.value(forKey: Self.speedUnitKey, default: RateUnit.bits.rawValue) ?? "") ?? .bits
+    }
+
+    var speedUnitBinding: Binding<RateUnit> {
+        Binding(
+            get: { self.speedUnit },
+            set: {
+                self.host?.preferences.setValue($0.rawValue, forKey: Self.speedUnitKey)
+                self.objectWillChange.send()
+            }
+        )
+    }
+
     var alertStyleBinding: Binding<AlertStyle> {
         Binding(
             get: { self.alertStyle },
@@ -335,7 +351,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         switch (action, kind) {
         case (_, .internet): break
         case ("copy", .speed): copySpeedResult()
-        case ("open", .speed): showSpeedTest()
+        case ("open", .speed): showSpeedDetails()
         case ("copy", .localIP): copyLocalIP()
         case ("copy", _): copyIP()
         case ("open", .localIP): openLookUp()
@@ -350,7 +366,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
             if let kind = IPAlert.Kind(rawValue: id) { perform(action, for: kind) }
         case .opened(let id):
             if let kind = IPAlert.Kind(rawValue: id), kind == .publicIP || kind == .vpn { openOnWebsite() }
-            if id == IPAlert.Kind.speed.rawValue { showSpeedTest() }
+            if id == IPAlert.Kind.speed.rawValue { showSpeedDetails() }
         default:
             break
         }

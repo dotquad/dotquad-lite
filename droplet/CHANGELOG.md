@@ -2,6 +2,10 @@
 
 - A Relay chip when dotquad.app sees your public IP as a Cloudflare WARP or iCloud Private Relay exit. A relay counts as a VPN for the shield, the VPN alert and the speed test, and the AI tools return it as `relay`.
 - The VPN alert, the VPN shield and the speed test's VPN note now catch VPNs that route the internet through their tunnel while Wi-Fi stays the main connection, such as Cloudflare WARP. The alert names WARP. Local IP alerts keep working while one is on.
+- Speed test details: Show Details (ⓘ) on the Speed Test widget, or a click on the HUD a test shows when it ends, opens the whole result in the shelf: the finding in full with its fix, every number, the server and what its distance means for latency, and how long ago the test ran. The widget's link to the speed test on dotquad.app moves there.
+- A "Show speeds in" setting: Mbit/s, the unit internet plans use, or MB/s, the one browsers and Finder use for downloads. It applies to the widget, the island, the HUD, the details and Copy. AI apps still get Mbit/s.
+- A result from before the Mac moved to another network says "Tested on another network" instead of a finding that no longer applies.
+- The Speed Test widget, settings and Store description now say where the result goes: worked out on this Mac and never sent.
 
 ## [1.1.0] - 2026-11-29
 
