@@ -12,7 +12,7 @@
 //
 
 import Combine
-import DroppyKit
+@_weakLinked import DroppyKit
 import SwiftUI
 
 extension DotquadLiteDroplet: LockScreenStatusProviding {

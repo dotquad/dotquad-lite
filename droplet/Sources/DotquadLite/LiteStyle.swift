@@ -9,7 +9,7 @@
 
 import SwiftUI
 import AppKit
-import DroppyKit
+@_weakLinked import DroppyKit
 
 enum LiteColor {
     /// #0F766E on light, #2DD4BF on dark.

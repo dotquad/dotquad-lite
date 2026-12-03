@@ -5,7 +5,7 @@
 //  The Speed Test widget, on Droppy's own widget layout, in the My IP
 //  widget's three columns: the reading, a stage, and the numbers behind it.
 //
-//      Speed Test                                   ⎘  ↗  [Test Again]
+//      Speed Test                                   ⎘  ⓘ  [Test Again]
 //      ↓ 412 Mbit/s       You ●·· ·· ··●  IAD  │ Latency      12 ms
 //      ↑ 38.2 Mbit/s      ╱‾‾‾‾╲___╱‾‾‾‾‾      │ Jitter      1.2 ms
 //      Stays quick when busy                   │ Under load   +8 ms
@@ -27,9 +27,12 @@
 //
 //  Beside another widget: the live figure, then the result, and one line.
 //
+//  ⓘ opens the details (SpeedDetails.swift): everything the widget only
+//  summarises, with the website's speed test one click further.
+//
 
 import SwiftUI
-import DroppyKit
+@_weakLinked import DroppyKit
 
 private enum SpeedSize {
     static let singleWidth: CGFloat = 560
@@ -91,9 +94,9 @@ extension DotquadLiteDroplet {
         show(IPAlert(
             kind: .speed,
             title: "Speed test done",
-            body: SpeedText.hudBody(result, finding: finding),
+            body: SpeedText.hudBody(result, finding: finding, unit: speedUnit),
             symbol: "gauge.with.dots.needle.67percent",
-            short: SpeedText.compact(result),
+            short: SpeedText.compact(result, unit: speedUnit),
             isWarning: finding?.isWarning ?? false
         ))
     }
@@ -120,6 +123,7 @@ struct SpeedWidget: View {
     private var isSplit: Bool { layout?.isSplit ?? false }
     private var size: CGSize { layout?.contentSize ?? CGSize(width: SpeedSize.singleWidth, height: SpeedSize.singleHeight) }
     private var tint: Color { speed.underLoad ? LiteColor.flag : LiteColor.signal }
+    private var unit: RateUnit { droplet.speedUnit }
 
     var body: some View {
         ShelfWidgetScaffold("Speed Test", systemImage: "gauge.with.dots.needle.67percent") {
@@ -128,9 +132,10 @@ struct SpeedWidget: View {
             } else {
                 if speed.result != nil && !speed.isRunning {
                     copyButton
-                    Button { droplet.open(HandOff.speedTest) } label: { Image(systemName: "arrow.up.right") }
-                        .help("Open the speed test on dotquad.app")
-                        .accessibilityLabel("Open on dotquad.app")
+                    Button { droplet.showSpeedDetails() } label: { Image(systemName: "info.circle") }
+                        .disabled(isPreview)
+                        .help("Show details")
+                        .accessibilityLabel("Show details")
                 }
                 startStop(labelled: true)
             }
@@ -298,7 +303,7 @@ struct SpeedWidget: View {
         switch speed.phase {
         case .download?, .upload?:
             let mbps = speed.phase.flatMap { speed.mbps[$0] } ?? 0
-            reading = SpeedText.speed(mbps)
+            reading = SpeedText.speed(mbps, unit: unit)
         case .latency?:
             reading = (speed.idleRttMs.map { SpeedText.ms($0) } ?? "–", "ms")
         case nil:
@@ -319,8 +324,8 @@ struct SpeedWidget: View {
     }
 
     private func done(_ result: SpeedResult) -> some View {
-        let down = SpeedText.speed(result.downloadMbps)
-        let up = result.uploadMbps.map { SpeedText.speed($0) }
+        let down = SpeedText.speed(result.downloadMbps, unit: unit)
+        let up = result.uploadMbps.map { SpeedText.speed($0, unit: unit) }
         let finding = speed.finding
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: DroppySpacing.xsm) {
@@ -343,15 +348,29 @@ struct SpeedWidget: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel(up.map { "Upload \($0.value) \($0.unit)" } ?? "Upload not measured")
-            if let finding {
-                Text(finding.short)
+            // A result from another network no longer describes this line:
+            // say so before anything about it.
+            if speed.onAnotherNetwork {
+                Text("Tested on another network")
+                    .font(.system(size: metrics.captionTextSize, weight: .medium))
+                    .foregroundStyle(AdaptiveColors.notchSurfaceSecondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                    .help(ageHelp)
+            } else if let finding {
+                Text(finding.short(unit))
                     .font(.system(size: metrics.captionTextSize, weight: .medium))
                     .foregroundStyle(finding.isWarning ? LiteColor.flag : AdaptiveColors.notchSurfaceSecondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                    .help(finding.detail)
+                    .help(finding.detail(unit))
             }
         }
+    }
+
+    private var ageHelp: String {
+        let age = speed.finishedAt.map { "Tested \(SpeedText.age(of: $0).lowercased()). " } ?? ""
+        return age + "The Mac has moved to another network since. Test again to measure this one."
     }
 
     private func caption(_ text: String) -> some View {
@@ -379,7 +398,7 @@ struct SpeedWidget: View {
             ShelfWidgetValueRow("Under load", value: added, systemImage: "chart.line.uptrend.xyaxis")
                 .help(underLoadHelp)
             if extended {
-                if let wifi = speed.context?.wifi, let summary = wifi.summary {
+                if let wifi = speed.context?.wifi, let summary = wifi.summary(unit) {
                     ShelfWidgetValueRow("Wi-Fi link", value: summary, systemImage: "wifi")
                         .help(wifiHelp(wifi))
                 }
@@ -434,7 +453,7 @@ struct SpeedWidget: View {
                     .lineLimit(1)
                 SpeedProgressBar(fraction: speed.fraction, tint: tint)
             } else if let r = speed.result {
-                let down = SpeedText.speed(r.downloadMbps)
+                let down = SpeedText.speed(r.downloadMbps, unit: unit)
                 HStack(alignment: .firstTextBaseline, spacing: DroppySpacing.xsm) {
                     Image(systemName: "arrow.down")
                         .font(.system(size: metrics.captionTextSize, weight: .bold))
@@ -442,7 +461,7 @@ struct SpeedWidget: View {
                     SpeedFigure(text: down.value, size: metrics.figureTextSize)
                     Text(down.unit).droppyWidgetText(.caption).lineLimit(1)
                 }
-                Text("\u{2191} \(r.uploadMbps.map(SpeedText.speedLine) ?? "–") · \(SpeedText.ms(r.rttMs)) ms")
+                Text("\u{2191} \(r.uploadMbps.map { SpeedText.speedLine($0, unit: unit) } ?? "–") · \(SpeedText.ms(r.rttMs)) ms")
                     .droppyWidgetText(.caption)
                     .lineLimit(1)
             } else {
@@ -459,7 +478,7 @@ struct SpeedWidget: View {
 
 /// A speed in the readout's type: rounded semibold, monospaced digits, rolling
 /// to each new value.
-private struct SpeedFigure: View {
+struct SpeedFigure: View {
     let text: String
     let size: CGFloat
     @Environment(\.dropletShelfWidgetTextColor) private var textColor
@@ -477,7 +496,7 @@ private struct SpeedFigure: View {
 }
 
 /// A thin progress line across the whole test, in the status colour.
-private struct SpeedProgressBar: View {
+struct SpeedProgressBar: View {
     let fraction: Double
     let tint: Color
 
@@ -502,7 +521,7 @@ private struct SpeedProgressBar: View {
 /// The route and the chart. Drawn every frame while a test runs and the
 /// widget is on screen (DroppyWidgetTimeline pauses on a closed shelf), and
 /// once at rest.
-private struct SpeedStage: View {
+struct SpeedStage: View {
     @ObservedObject var speed: SpeedSession
     let ink: Color
     let youLabel: String

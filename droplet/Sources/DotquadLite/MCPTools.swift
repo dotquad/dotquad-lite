@@ -13,7 +13,7 @@
 //
 
 import Foundation
-import DroppyKit
+@_weakLinked import DroppyKit
 
 extension DotquadLiteDroplet: MCPToolProviding {
     /// No arguments: a JSON object with no properties.

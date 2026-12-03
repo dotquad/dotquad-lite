@@ -9,7 +9,7 @@
 //
 
 import SwiftUI
-import DroppyKit
+@_weakLinked import DroppyKit
 
 extension DotquadLiteDroplet: MenuBarExtraProviding {
     public func makeMenuBarExtra() -> MenuBarExtraDescriptor? {

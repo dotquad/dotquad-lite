@@ -6,7 +6,8 @@
 //
 //  - Look up on dotquad.app: how to use the Look Up widget, with buttons to
 //    open it and change its shortcut. The field itself lives in the widget.
-//  - The speed test: what it measures and moves, and its shortcut.
+//  - The speed test: what it measures and moves, its shortcut, and the unit
+//    speeds are shown in.
 //  - The opt-in switch, a link to dotquad.app and the user guide.
 //  - Alerts, as a HUD or a notification, and the test.
 //  - Live activities, and the lock screen row.
@@ -17,7 +18,7 @@
 //
 
 import SwiftUI
-import DroppyKit
+@_weakLinked import DroppyKit
 
 extension DotquadLiteDroplet: SettingsPaneProviding {
     public func makeSettingsPane(context: SettingsPaneContext) -> AnyView {
@@ -28,6 +29,7 @@ extension DotquadLiteDroplet: SettingsPaneProviding {
         [
             SettingsSearchEntry(title: "Open Look Up", keywords: ["look up", "lookup", "domain", "link", "checkup", "vpn test", "shortcut", "dotquad"]),
             SettingsSearchEntry(title: "Speed test", keywords: ["speed", "speed test", "bandwidth", "download", "upload", "latency", "bufferbloat", "dotquad"]),
+            SettingsSearchEntry(title: "Show speeds in", keywords: ["mbps", "mbit", "megabits", "megabytes", "mb/s", "units", "speed", "dotquad"]),
             SettingsSearchEntry(title: "Look up my public IP", keywords: ["ip", "vpn", "privacy", "dotquad"]),
             SettingsSearchEntry(title: "Alert when my public IP changes", keywords: ["alert", "notify", "ip change", "dotquad"]),
             SettingsSearchEntry(title: "Alert when my VPN turns on or off", keywords: ["alert", "notify", "vpn", "vpn off", "vpn drop", "kill switch", "dotquad"]),
@@ -85,6 +87,20 @@ private struct DotquadLiteSettings: View {
                             Button("Open Speed Test") { droplet.showSpeedTest() }
                                 .buttonStyle(.bordered)
                         }
+                    }
+                    DropletGroupedPickerRow(title: "Show speeds in") {
+                        Picker("Show speeds in", selection: droplet.speedUnitBinding) {
+                            ForEach(RateUnit.allCases, id: \.self) { unit in
+                                Text(unit.title).tag(unit)
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                    DropletStackedRow(title: "Mbit/s or MB/s") {
+                        Text(LiteText.speedUnitNote)
+                            .font(.system(size: 12))
+                            .foregroundStyle(AdaptiveColors.secondaryTextAuto)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

@@ -54,6 +54,8 @@ final class SpeedSession: ObservableObject {
     @Published private(set) var problem: String?
     /// When the last test ended, for the moment that marks it.
     @Published private(set) var finishedAt: Date?
+    /// The network the last test ran on, to say when the Mac has since moved.
+    @Published private(set) var testedOn: LocalNetwork?
 
     /// The last few results, newest first, for AI apps. Memory only.
     private(set) var recent: [SpeedResult] = []
@@ -96,7 +98,14 @@ final class SpeedSession: ObservableObject {
     }
 
     var copyText: String? {
-        result.map { SpeedText.text($0, context: context, km: distanceKm) }
+        result.map { SpeedText.text($0, context: context, km: distanceKm, unit: droplet?.speedUnit ?? .bits) }
+    }
+
+    /// The result came from another network than the one the Mac is on now,
+    /// so it no longer describes this line.
+    var onAnotherNetwork: Bool {
+        guard result != nil, !isRunning, let then = testedOn, let now = droplet?.localNetwork else { return false }
+        return !then.isSameNetwork(as: now)
     }
 
     // MARK: Running
@@ -144,6 +153,7 @@ final class SpeedSession: ObservableObject {
         result = nil
         problem = nil
         finishedAt = nil
+        testedOn = nil
     }
 
     private func run() async {
@@ -158,6 +168,7 @@ final class SpeedSession: ObservableObject {
         let readsWiFi = droplet.localNetwork?.symbol == "wifi"
         if readsWiFi { context.wifi = await WiFiReader.read() }
         self.context = context
+        testedOn = droplet.localNetwork
 
         let userAgent = "DotquadLite/\(DotquadLiteDroplet.version) (speed test)"
         let pass: String?

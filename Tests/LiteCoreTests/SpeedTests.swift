@@ -278,9 +278,55 @@ private func result(down: Double, up: Double = 20, rtt: Double = 12, added: Doub
         #expect(SpeedText.bytes(SpeedCaps.metered.total) == "520 MB")
     }
 
-    @Test func theIntroSaysWhatTheTestMoves() {
+    @Test func theIntroSaysWhatTheTestMovesAndWhereTheResultGoes() {
         #expect(SpeedText.intro(caps: .standard, metered: false).contains("1.3 GB"))
         #expect(SpeedText.intro(caps: .metered, metered: true).hasPrefix("This network is metered"))
+        #expect(SpeedText.intro(caps: .metered, metered: true).contains("520 MB"))
+        // Three short lines in the widget's narrowest column.
+        for metered in [false, true] {
+            let intro = SpeedText.intro(caps: metered ? .metered : .standard, metered: metered)
+            #expect(intro.hasSuffix("The result stays on this Mac."))
+            #expect(intro.count <= 90)
+        }
+    }
+
+    @Test func speedsCanBeShownInMegabytes() {
+        #expect(SpeedText.speed(412, unit: .bytes, locale: english) == ("52", "MB/s"))
+        #expect(SpeedText.speed(40, unit: .bytes, locale: english) == ("5.0", "MB/s"))
+        #expect(SpeedText.speed(9040, unit: .bytes, locale: english) == ("1.13", "GB/s"))
+        #expect(SpeedText.speed(412, unit: .bits, locale: english) == ("412", "Mbit/s"))
+        // The Wi-Fi link follows, so it compares with the download beside it.
+        #expect(WiFiLink(rateMbps: 866, band: "5 GHz").summary(.bytes)?.hasSuffix("MB/s · 5 GHz") == true)
+        #expect(SpeedFinding.wifiLimit(rateMbps: 400).short(.bytes).contains("50 MB/s"))
+        // AI apps always get Mbit/s.
+        #expect(SpeedFinding.wifiLimit(rateMbps: 400).detail.contains("400 Mbit/s"))
+    }
+
+    @Test func theCopiedTextUsesTheChosenUnit() {
+        let text = SpeedText.text(result(down: 412.4), unit: .bytes)
+        #expect(text.contains("Download: "))
+        #expect(text.contains("MB/s"))
+        #expect(!text.contains("Mbit/s"))
+    }
+
+    @Test func aResultSaysHowOldItIs() {
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        #expect(SpeedText.age(of: now.addingTimeInterval(-20), now: now) == "Just now")
+        #expect(SpeedText.age(of: now.addingTimeInterval(-12 * 60), now: now) == "12 min ago")
+        #expect(SpeedText.age(of: now.addingTimeInterval(-3 * 3600), now: now) == "3 h ago")
+        #expect(SpeedText.age(of: now.addingTimeInterval(-26 * 3600), now: now) == "1 day ago")
+        #expect(SpeedText.age(of: now.addingTimeInterval(-50 * 3600), now: now) == "2 days ago")
+    }
+
+    @Test func anotherNetworkIsAnotherInterfaceRouterOrTunnel() {
+        let home = LocalNetwork(interface: "en0", kind: "Wi-Fi", ipv4: "192.168.1.23", ipv6: "2001:db8::1", router: "192.168.1.1", dns: [])
+        // A new IPv6 privacy address on the same network isn't a move.
+        let rotated = LocalNetwork(interface: "en0", kind: "Wi-Fi", ipv4: "192.168.1.23", ipv6: "2001:db8::2", router: "192.168.1.1", dns: [])
+        let cafe = LocalNetwork(interface: "en0", kind: "Wi-Fi", ipv4: "10.0.0.5", ipv6: nil, router: "10.0.0.1", dns: [])
+        let vpn = LocalNetwork(interface: "en0", kind: "Wi-Fi", ipv4: "192.168.1.23", ipv6: nil, router: "192.168.1.1", dns: [], tunnel: "utun3")
+        #expect(home.isSameNetwork(as: rotated))
+        #expect(!home.isSameNetwork(as: cafe))
+        #expect(!home.isSameNetwork(as: vpn))
     }
 
     @Test func theRouteLineNamesTheServerAndDistance() {

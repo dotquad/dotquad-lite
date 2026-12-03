@@ -3,7 +3,7 @@
   "name": "Dotquad Lite",
   "version": "1.2.0",
   "summary": "Your public IP, if it's a VPN, and a speed test",
-  "description": "Dotquad Lite shows your Mac's public IP on the shelf: where it appears to be, the network that owns it, and whether it's a VPN or hosting address. Copy the IP with one click, or open it on dotquad.app for the full lookup.\n\nA Speed Test widget measures download, upload, latency and jitter to Cloudflare's nearest location, and how much latency rises while the line is busy. On Wi-Fi it reads your Mac's link rate and signal to tell you when Wi-Fi is the limit.\n\nIt adds a Command Center tile with your IP and a VPN dot, and tools for AI apps through Droppy's MCP server: my_public_ip, am_i_on_vpn, my_local_network and speed_test.\n\nNothing is sent to dotquad.app until you turn lookups on or start a speed test. The No internet alert and live activity, off until you turn them on, ask captive.apple.com, the page macOS itself checks; that sends nothing about you. With lookups on, Dotquad Lite asks dotquad.app only while the widget or tile is on screen, at most once every 5 minutes and once after the network changes. A speed test runs only when you start one. Nothing about you is stored, on your Mac or on the server, beyond a count of requests.",
+  "description": "Dotquad Lite shows your Mac's public IP on the shelf: where it appears to be, the network that owns it, and whether it's a VPN or hosting address. Copy the IP with one click, or open it on dotquad.app for the full lookup.\n\nA Speed Test widget measures download, upload, latency and jitter to Cloudflare's nearest location, and how much latency rises while the line is busy. On Wi-Fi it reads your Mac's link rate and signal to tell you when Wi-Fi is the limit. The result is worked out on your Mac and never sent: dotquad.app only counts that a test ran. Some speed tests keep each result with your IP address, or publish it.\n\nIt adds a Command Center tile with your IP and a VPN dot, and tools for AI apps through Droppy's MCP server: my_public_ip, am_i_on_vpn, my_local_network and speed_test.\n\nNothing is sent to dotquad.app until you turn lookups on or start a speed test. The No internet alert and live activity, off until you turn them on, ask captive.apple.com, the page macOS itself checks; that sends nothing about you. With lookups on, Dotquad Lite asks dotquad.app only while the widget or tile is on screen, at most once every 5 minutes and once after the network changes. A speed test runs only when you start one. Nothing about you is stored, on your Mac or on the server, beyond a count of requests.",
   "category": "system",
   "kit": {
     "abi": 1,
@@ -18,7 +18,8 @@
     "hud",
     "lock-screen",
     "global-shortcuts",
-    "shelf-write"
+    "shelf-write",
+    "expanded-surface"
   ],
   "capabilityReasons": {
     "network-client": "Sends your public IP to dotquad.app to look up its location and network, after you turn lookups on. With a No internet switch on, asks captive.apple.com, the page macOS uses, whether the internet works. When you start a speed test, asks api.dotquad.app/lite/speed for a pass, then moves test data to and from speed.dotquad.app.",
@@ -28,6 +29,7 @@
     "global-shortcuts": "A shortcut, ⌃⌥D unless you change it, that opens the Look Up widget from anywhere, and one with no keys until you set them that runs a speed test.",
     "shelf-write": "Opens the shelf on the Look Up or Speed Test widget when you press its shortcut or a button that opens it.",
     "lock-screen": "Shows VPN on or off and your country on Droppy's lock screen, if you turn it on.",
+    "expanded-surface": "Shows a speed test's full result in the shelf, with what it means and how to fix it, when you press Show Details or the HUD a test shows when it ends.",
     "hud": "Shows alerts as a HUD in the island when your public or local IP changes, or your VPN turns on or off, if you turn those alerts on, and a speed test's result when it finishes with its widget closed."
   },
   "surfaces": [
@@ -36,7 +38,8 @@
     "menu-bar-extra",
     "hud",
     "settings-pane",
-    "lock-screen-status"
+    "lock-screen-status",
+    "expanded-surface"
   ],
   "icon": "DotquadLite.icon",
   "creator": {
@@ -62,6 +65,7 @@
     "speed test",
     "internet speed",
     "latency",
-    "bufferbloat"
+    "bufferbloat",
+    "private speed test"
   ]
 }

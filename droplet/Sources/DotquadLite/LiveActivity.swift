@@ -25,7 +25,7 @@
 
 import SwiftUI
 import Combine
-import DroppyKit
+@_weakLinked import DroppyKit
 
 extension DotquadLiteDroplet: LiveActivityProviding {
     public var liveActivityState: AnyPublisher<LiveActivityState?, Never> {
@@ -158,7 +158,7 @@ extension DotquadLiteDroplet: LiveActivityProviding {
         switch speed.phase {
         case .download?, .upload?:
             guard let value = speed.phase.flatMap({ speed.mbps[$0] }) else { return SpeedText.step(speed.phase) }
-            return SpeedText.speedLine(value)
+            return SpeedText.speedLine(value, unit: speedUnit)
         case .latency?:
             return speed.idleRttMs.map { "\(SpeedText.ms($0)) ms" } ?? "Latency"
         case nil:
