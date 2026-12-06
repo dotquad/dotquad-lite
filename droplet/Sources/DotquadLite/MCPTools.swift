@@ -30,7 +30,7 @@ extension DotquadLiteDroplet: MCPToolProviding {
             DropletMCPTool(
                 name: "am_i_on_vpn",
                 title: "Am I on a VPN",
-                summary: "Says whether this Mac's public IP belongs to a VPN. Returns vpn (true, false or null when unknown), relay (the relay service, such as Cloudflare WARP or iCloud Private Relay, or null), hosting (whether the address is in a hosting range) and the network's name. Takes no arguments. Needs Dotquad Lite's lookups turned on.",
+                summary: "Says whether this Mac is on a VPN, from two checks: whether the Mac sends everything through a VPN's tunnel (read from the Mac, so it catches a VPN you run yourself), and whether dotquad.app knows its public IP as a VPN's (which catches a VPN on the router). Returns vpn (true when either check says so, or the address is a relay's; false; or null when unknown), through_tunnel and tunnel (the tunnel's name, such as Cloudflare WARP or utun4), vpn_address (dotquad.app's answer), relay (such as Cloudflare WARP or iCloud Private Relay, or null), hosting (whether the address is in a hosting range), the network's name and ASN, and a note when the public IP couldn't be checked. A VPN that carries only some traffic doesn't show as a tunnel. Takes no arguments. The tunnel check works with lookups off; the public IP check needs Dotquad Lite's lookups turned on.",
                 inputSchemaJSON: Self.noArguments
             ),
             DropletMCPTool(
@@ -54,6 +54,7 @@ extension DotquadLiteDroplet: MCPToolProviding {
         }
         try Self.requireNoArguments(argumentsJSON)
         if name == "speed_test" { return try await speedTestAnswer() }
+        if name == "am_i_on_vpn" { return try await vpnAnswer() }
         if name == "my_local_network" {
             await refreshLocalNetworkNow()
             guard let local = localNetwork else { throw ToolMessage("This Mac isn't connected to a network.") }
@@ -73,30 +74,48 @@ extension DotquadLiteDroplet: MCPToolProviding {
         } catch let error as LiteError {
             throw ToolMessage(error.message)
         }
-        let body: [String: Any?]
-        if name == "my_public_ip" {
-            body = [
-                "ip": me.ip,
-                "city": me.city,
-                "country": me.country,
-                "country_name": LiteText.countryName(me.country, locale: Locale(identifier: "en_US")),
-                "asn": me.asn,
-                "owner": me.owner,
-                "vpn": me.vpn,
-                "relay": me.relay,
-                "hosting": me.hosting,
-                "source": "dotquad.app",
-            ]
-        } else {
-            body = [
-                "vpn": me.vpn,
-                "relay": me.relay,
-                "hosting": me.hosting,
-                "network": me.owner,
-                "asn": me.asn,
-            ]
-        }
+        let body: [String: Any?] = [
+            "ip": me.ip,
+            "city": me.city,
+            "country": me.country,
+            "country_name": LiteText.countryName(me.country, locale: Locale(identifier: "en_US")),
+            "asn": me.asn,
+            "owner": me.owner,
+            "vpn": me.vpn,
+            "relay": me.relay,
+            "hosting": me.hosting,
+            "source": "dotquad.app",
+        ]
         return try Self.json(body)
+    }
+
+    /// This Mac's tunnel and dotquad.app's answer for the public IP. The
+    /// tunnel is enough on its own, so a failed or switched-off lookup only
+    /// adds a note.
+    private func vpnAnswer() async throws -> String {
+        let local = await refreshLocalNetworkNow()
+        let tunnel = local?.isTunnel == true
+        var me: LiteMe?
+        var note: String?
+        do {
+            me = try await currentAnswer()
+        } catch let error as LiteError {
+            note = error.message
+        } catch {
+            note = (error as? LocalizedError)?.errorDescription ?? "The public IP couldn't be checked."
+        }
+        return try Self.json([
+            "vpn": tunnel || me?.hidesAddress == true ? true : me?.vpn,
+            "through_tunnel": tunnel,
+            "tunnel": tunnel ? local?.tunnelName : nil,
+            "vpn_address": me?.vpn,
+            "relay": me?.relay,
+            "hosting": me?.hosting,
+            "network": me?.owner,
+            "asn": me?.asn,
+            "note": note,
+            "source": me == nil ? "this Mac" : "this Mac and dotquad.app",
+        ])
     }
 
     /// A result under 10 minutes old, or a new test.

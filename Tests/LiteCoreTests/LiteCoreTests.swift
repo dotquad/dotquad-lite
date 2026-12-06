@@ -244,6 +244,24 @@ private let sample = LiteMe(
         #expect(LiteText.chip(loading) == "Checking")
     }
 
+    /// This Mac's tunnel makes it a VPN when dotquad.app doesn't know the
+    /// address, but a relay dotquad.app names still says Relay.
+    @Test func tunnelCountsAsVPN() {
+        let plain = LiteMe(ip: "1.2.3.4", city: nil, country: "DE", asn: nil, owner: nil, vpn: false, hosting: false)
+        #expect(LiteText.badge(plain, tunnel: true) == .vpn)
+        #expect(LiteText.chip(plain, tunnel: true) == "VPN")
+        #expect(LiteText.vpnStatus(plain, tunnel: true) == "VPN")
+        let hosting = LiteMe(ip: "x", city: nil, country: nil, asn: 16276, owner: nil, vpn: false, hosting: true)
+        #expect(LiteText.badge(hosting, tunnel: true) == .vpn)
+        let loading = LiteMe(ip: "1.2.3.4", city: nil, country: nil, asn: nil, owner: nil, vpn: nil, hosting: nil)
+        #expect(LiteText.chip(loading, tunnel: true) == "VPN")
+        let relay = LiteMe(ip: "x", city: nil, country: nil, asn: 13335, owner: nil, vpn: false, hosting: true,
+                           relay: "Cloudflare WARP")
+        #expect(LiteText.badge(relay, tunnel: true) == .relay)
+        #expect(LiteText.vpnStatus(relay, tunnel: true) == "Relay: Cloudflare WARP")
+        #expect(LiteText.chip(plain) == "No VPN")
+    }
+
     @Test func dns() {
         #expect(LiteText.dnsSummary([]) == nil)
         #expect(LiteText.dnsSummary(["1.1.1.1"]) == "1.1.1.1")

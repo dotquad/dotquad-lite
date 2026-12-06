@@ -137,7 +137,8 @@ private struct MyIPWidget: View {
             DotMap(
                 me: shownResult,
                 ink: layout?.foreground ?? AdaptiveColors.notchSurfacePrimaryText,
-                inkOpacity: shownResult == nil ? 0.14 : 0.26
+                inkOpacity: shownResult == nil ? 0.14 : 0.26,
+                tunnel: droplet.tunnelOn
             )
             .frame(width: mapH / aspect, height: mapH)
             .frame(maxWidth: .infinity)
@@ -160,7 +161,8 @@ private struct MyIPWidget: View {
             DotMap(
                 me: shownResult,
                 ink: layout?.foreground ?? AdaptiveColors.notchSurfacePrimaryText,
-                inkOpacity: shownResult == nil ? 0.14 : 0.26
+                inkOpacity: shownResult == nil ? 0.14 : 0.26,
+                tunnel: droplet.tunnelOn
             )
             .frame(width: mapHeight * CGFloat(WorldDots.columns) / CGFloat(WorldDots.rows.count), height: mapHeight)
             Rectangle()
@@ -205,7 +207,7 @@ private struct MyIPWidget: View {
                         }
                         .help("\(place). \(LiteText.locationTooltip)")
                     }
-                    StatusChip(me: me, size: metrics.captionTextSize)
+                    StatusChip(me: me, tunnel: droplet.tunnelOn, size: metrics.captionTextSize)
                 }
                 if let line = droplet.staleNote ?? LiteText.network(me) {
                     Text(line)
@@ -274,21 +276,22 @@ private struct MyIPWidget: View {
             DotMap(
                 me: shownResult,
                 ink: layout?.foreground ?? AdaptiveColors.notchSurfacePrimaryText,
-                inkOpacity: shownResult == nil ? 0.14 : 0.26
+                inkOpacity: shownResult == nil ? 0.14 : 0.26,
+                tunnel: droplet.tunnelOn
             )
             .frame(width: mapH / aspect, height: mapH)
             .frame(maxWidth: .infinity)
             if let me = shownResult {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: DroppySpacing.xsm) {
-                        VPNDot(me: me)
+                        VPNDot(me: me, tunnel: droplet.tunnelOn)
                         IPFigure(text: me.ip, size: metrics.figureTextSize)
                     }
                     HStack(spacing: DroppySpacing.xsm) {
                         if let place = LiteText.shortPlace(me) {
                             placeText([LiteText.flag(me.country), place])
                         }
-                        StatusChip(me: me, size: metrics.captionTextSize)
+                        StatusChip(me: me, tunnel: droplet.tunnelOn, size: metrics.captionTextSize)
                     }
                     if let local = droplet.localNetwork {
                         Text(droplet.staleNote ?? "\(local.kind ?? local.interface) · \(local.address ?? "no address")")
@@ -307,7 +310,7 @@ private struct MyIPWidget: View {
         VStack(alignment: .leading, spacing: 2) {
             if let me = shownResult {
                 HStack(spacing: DroppySpacing.xsm) {
-                    VPNDot(me: me)
+                    VPNDot(me: me, tunnel: droplet.tunnelOn)
                     IPFigure(text: me.ip, size: metrics.figureTextSize)
                 }
                 Text(splitCaption(me))
@@ -328,8 +331,8 @@ private struct MyIPWidget: View {
 
     private func splitCaption(_ me: LiteMe) -> String {
         if let stale = droplet.staleNote { return stale }
-        if let local = droplet.localNetwork?.address { return "\(LiteText.chip(me)) · Local \(local)" }
-        return LiteText.chip(me)
+        if let local = droplet.localNetwork?.address { return "\(LiteText.chip(me, tunnel: droplet.tunnelOn)) · Local \(local)" }
+        return LiteText.chip(me, tunnel: droplet.tunnelOn)
     }
 }
 

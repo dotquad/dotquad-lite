@@ -67,9 +67,13 @@ extension DotquadLiteDroplet: LiveActivityProviding {
 
     // MARK: State
 
+    /// Whether this Mac sends everything through a VPN's tunnel. Read from
+    /// the Mac, so it needs no lookup.
+    var tunnelOn: Bool { localNetwork?.isTunnel == true }
+
     /// Whether the VPN is on, as far as Dotquad Lite can tell.
     var vpnIsOn: Bool {
-        if localNetwork?.isTunnel == true { return true }
+        if tunnelOn { return true }
         return lookupsOn && result?.hidesAddress == true
     }
 

@@ -218,9 +218,10 @@ public enum LiteText {
     }
 
     /// The status chip: "VPN", "Hosting", "No VPN", or "Checking" while the
-    /// API's lists load.
-    public static func chip(_ me: LiteMe) -> String {
-        if let badge = badge(me) { return badge.rawValue }
+    /// API's lists load. `tunnel` is this Mac sending everything through a
+    /// VPN's tunnel, which counts even when dotquad.app doesn't know the VPN.
+    public static func chip(_ me: LiteMe, tunnel: Bool = false) -> String {
+        if let badge = badge(me, tunnel: tunnel) { return badge.rawValue }
         return me.vpn == nil ? "Checking" : "No VPN"
     }
 
@@ -245,18 +246,21 @@ public enum LiteText {
     }
 
     /// VPN and relay win over hosting: their exits usually sit in a hosting
-    /// range too.
-    public static func badge(_ me: LiteMe) -> LiteBadge? {
+    /// range too. This Mac's own tunnel makes it a VPN when dotquad.app
+    /// doesn't recognize the address, such as a VPN you run yourself.
+    public static func badge(_ me: LiteMe, tunnel: Bool = false) -> LiteBadge? {
         if me.vpn == true { return .vpn }
         if me.relay != nil { return .relay }
+        if tunnel { return .vpn }
         if me.hosting == true { return .hosting }
         return nil
     }
 
     /// "VPN", "Relay: Cloudflare WARP", "No VPN", or "VPN status unknown"
     /// while the API's lists load.
-    public static func vpnStatus(_ me: LiteMe) -> String {
+    public static func vpnStatus(_ me: LiteMe, tunnel: Bool = false) -> String {
         if me.vpn != true, let relay = me.relay { return "Relay: \(relay)" }
+        if tunnel { return "VPN" }
         switch me.vpn {
         case true?: return "VPN"
         case false?: return "No VPN"

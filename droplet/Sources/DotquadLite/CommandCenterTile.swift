@@ -66,7 +66,7 @@ private struct MyIPTileContent: View {
             Button("Turn On") { droplet.setLookupsOn(true) }
                 .buttonStyle(DroppyQuietButtonStyle(size: .small))
         } else if let me = droplet.result {
-            DotMap(me: me, ink: AdaptiveColors.primaryTextAuto, inkOpacity: 0.25)
+            DotMap(me: me, ink: AdaptiveColors.primaryTextAuto, inkOpacity: 0.25, tunnel: droplet.tunnelOn)
                 .frame(maxWidth: .infinity)
             HStack(alignment: .center, spacing: DroppySpacing.sm) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -83,7 +83,7 @@ private struct MyIPTileContent: View {
                                 .foregroundStyle(AdaptiveColors.secondaryTextAuto)
                                 .lineLimit(1)
                         }
-                        StatusChip(me: me, size: 10)
+                        StatusChip(me: me, tunnel: droplet.tunnelOn, size: 10)
                     }
                 }
                 Spacer(minLength: DroppySpacing.md)
