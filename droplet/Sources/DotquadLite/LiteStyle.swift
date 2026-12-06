@@ -38,34 +38,37 @@ enum LiteColor {
     }
 }
 
-/// The VPN dot: Flag amber on a VPN or hosting address, Signal teal otherwise,
-/// hollow while the VPN status is unknown.
+/// The VPN dot: Flag amber on a VPN or hosting address, or while this Mac
+/// sends everything through a VPN's tunnel; Signal teal otherwise, hollow
+/// while the VPN status is unknown.
 struct VPNDot: View {
     let me: LiteMe
+    var tunnel = false
     var size: CGFloat = 8
 
     var body: some View {
-        let badge = LiteText.badge(me)
+        let badge = LiteText.badge(me, tunnel: tunnel)
         Group {
-            if me.vpn == nil && me.hosting == nil {
+            if badge == nil && me.vpn == nil && me.hosting == nil {
                 Circle().strokeBorder(AdaptiveColors.notchSurfaceTertiaryText, lineWidth: 1.5)
             } else {
                 Circle().fill(LiteColor.badge(badge))
             }
         }
         .frame(width: size, height: size)
-        .accessibilityLabel(LiteText.vpnStatus(me))
+        .accessibilityLabel(LiteText.vpnStatus(me, tunnel: tunnel))
     }
 }
 
 /// "VPN", "Hosting" or "No VPN" on a tinted capsule.
 struct StatusChip: View {
     let me: LiteMe
+    var tunnel = false
     var size: CGFloat = 11
 
     var body: some View {
-        let tint = LiteColor.badge(LiteText.badge(me))
-        Text(LiteText.chip(me))
+        let tint = LiteColor.badge(LiteText.badge(me, tunnel: tunnel))
+        Text(LiteText.chip(me, tunnel: tunnel))
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(tint)
             .lineLimit(1)
@@ -135,7 +138,8 @@ struct CopyButton: View {
 }
 
 /// A dot-matrix world map with a pin where the public IP appears: Signal
-/// teal for an ordinary address, Flag amber for a VPN or hosting address.
+/// teal for an ordinary address, Flag amber for a VPN or hosting address or
+/// while this Mac sends everything through a VPN's tunnel.
 /// No pin while there's no answer or the data has no city. Drawn in one
 /// Canvas, so it costs one layer however many dots it has.
 struct DotMap: View {
@@ -143,6 +147,8 @@ struct DotMap: View {
     /// The land dots' ink.
     var ink: Color
     var inkOpacity: Double = 0.22
+    /// This Mac sends everything through a VPN's tunnel.
+    var tunnel = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -184,7 +190,7 @@ struct DotMap: View {
     }
 
     private var tint: Color {
-        me.map { LiteColor.badge(LiteText.badge($0)) } ?? LiteColor.signal
+        me.map { LiteColor.badge(LiteText.badge($0, tunnel: tunnel)) } ?? LiteColor.signal
     }
 }
 
