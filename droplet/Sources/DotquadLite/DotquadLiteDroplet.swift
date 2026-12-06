@@ -31,7 +31,7 @@ public final class DotquadLitePrincipal: NSObject, DropletPrincipal {
 public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDPresenting {
     public nonisolated static let id: DropletID = "dotquad-lite"
     /// Sent as `User-Agent: DotquadLite/<version>`. Keep it equal to droplet.json.
-    public nonisolated static let version = "1.2.0"
+    public nonisolated static let version = "1.3.0"
 
     static let lookupsOnKey = "lookupsOn"
     static let alertPublicKey = "alertPublicIPChange"

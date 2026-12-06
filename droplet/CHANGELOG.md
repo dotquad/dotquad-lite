@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.3.0] - 2026-12-05
 
 - `am_i_on_vpn` now checks this Mac's own tunnel as well as dotquad.app, so it agrees with the VPN shield. `vpn` is true when either says so, and it answers with lookups off from the tunnel alone. New fields: `through_tunnel`, `tunnel`, `vpn_address` (dotquad.app's answer, which `vpn` used to be) and `note` when the public IP couldn't be checked.
 - The VPN chip, dot and map pin on the My IP widget and the Command Center tile say VPN while your Mac sends everything through a VPN's tunnel, including one dotquad.app doesn't know, such as one you run yourself.
