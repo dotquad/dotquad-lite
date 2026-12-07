@@ -292,7 +292,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
             priority: .normal,
             accessibilityLabel: "\(alert.title). \(alert.body)",
             card: card,
-            isExpanded: false
+            isExpanded: true
         ) {
             Image(systemName: alert.symbol)
                 .font(.system(size: DroppyLiveActivityMetrics.iconSize, weight: .semibold))
