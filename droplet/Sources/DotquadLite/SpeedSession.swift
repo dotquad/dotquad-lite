@@ -62,6 +62,8 @@ final class SpeedSession: ObservableObject {
 
     weak var droplet: DotquadLiteDroplet?
     private var task: Task<Void, Never>?
+    /// Counts runs, so a stopped one still awaiting can't touch the next.
+    private var runGeneration = 0
     /// Callers waiting on the running test (an AI app's tool call).
     private var waiters: [CheckedContinuation<SpeedResult, Error>] = []
 
@@ -119,7 +121,9 @@ final class SpeedSession: ObservableObject {
         reset()
         isRunning = true
         droplet.updateActivity()
-        task = Task { @MainActor [weak self] in await self?.run() }
+        runGeneration += 1
+        let generation = runGeneration
+        task = Task { @MainActor [weak self] in await self?.run(generation) }
     }
 
     /// Runs a test, or waits for the one running, and returns its result.
@@ -133,6 +137,7 @@ final class SpeedSession: ObservableObject {
     func stop() {
         task?.cancel()
         task = nil
+        runGeneration += 1
         guard isRunning else { return }
         isRunning = false
         phase = nil
@@ -156,7 +161,12 @@ final class SpeedSession: ObservableObject {
         testedOn = nil
     }
 
-    private func run() async {
+    /// The run is still the current one and hasn't been stopped.
+    private func isCurrent(_ generation: Int) -> Bool {
+        generation == runGeneration && !Task.isCancelled
+    }
+
+    private func run(_ generation: Int) async {
         guard let droplet else { return }
         let caps = self.caps
         var context = SpeedContext(
@@ -167,6 +177,7 @@ final class SpeedSession: ObservableObject {
         )
         let readsWiFi = droplet.localNetwork?.symbol == "wifi"
         if readsWiFi { context.wifi = await WiFiReader.read() }
+        guard isCurrent(generation) else { return }
         self.context = context
         testedOn = droplet.localNetwork
 
@@ -175,13 +186,15 @@ final class SpeedSession: ObservableObject {
         do {
             pass = try await SpeedPass.fetch(userAgent: userAgent)
         } catch let failure as SpeedFailure {
+            guard isCurrent(generation) else { return }
             fail(failure)
             return
         } catch {
             pass = nil
         }
+        guard isCurrent(generation) else { return }
         let uploadData = await URLSessionSpeedTransport.makeUploadData()
-        guard !Task.isCancelled else { return }
+        guard isCurrent(generation) else { return }
         let transport = URLSessionSpeedTransport(version: DotquadLiteDroplet.version, pass: pass, uploadData: uploadData)
 
         // The Wi-Fi rate moves with traffic: read it again while the line is
@@ -189,8 +202,9 @@ final class SpeedSession: ObservableObject {
         let wifiWatch: Task<Void, Never>? = readsWiFi ? Task { @MainActor [weak self] in
             for delay in [6.0, 14.0] {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1e9))
-                guard !Task.isCancelled, let self, self.isRunning else { return }
+                guard !Task.isCancelled, let self, self.isRunning, generation == self.runGeneration else { return }
                 let reading = await WiFiReader.read()
+                guard generation == self.runGeneration else { return }
                 self.context?.wifi = self.context?.wifi?.merged(with: reading) ?? reading
             }
         } : nil
@@ -199,11 +213,18 @@ final class SpeedSession: ObservableObject {
         do {
             let result = try await SpeedTest.run(
                 transport, caps: caps,
-                onServer: { [weak self] in self?.server = $0 },
-                onProgress: { [weak self] in self?.update($0) }
+                onServer: { [weak self] in
+                    guard let self, generation == self.runGeneration else { return }
+                    self.server = $0
+                },
+                onProgress: { [weak self] in
+                    guard let self, generation == self.runGeneration else { return }
+                    self.update($0)
+                }
             )
-            guard !Task.isCancelled else { return }
+            guard isCurrent(generation) else { return }
             if readsWiFi, let reading = await WiFiReader.read() {
+                guard isCurrent(generation) else { return }
                 self.context?.wifi = self.context?.wifi?.merged(with: reading) ?? reading
             }
             self.result = result
@@ -225,10 +246,10 @@ final class SpeedSession: ObservableObject {
             // system dropped the connection) is a failure, or the test
             // would stay running with its activity up and a tool call
             // waiting.
-            guard !Task.isCancelled else { return }
+            guard isCurrent(generation) else { return }
             fail(.unreachable)
         } catch {
-            guard !Task.isCancelled else { return }
+            guard isCurrent(generation) else { return }
             fail(error as? SpeedFailure ?? .unreachable)
         }
     }
