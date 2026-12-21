@@ -93,7 +93,7 @@ public final class URLSessionSpeedTransport: SpeedTransport {
         config.httpShouldSetCookies = false
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-        config.httpMaximumConnectionsPerHost = SpeedTest.streams + 2
+        config.httpMaximumConnectionsPerHost = SpeedTest.streams(.download) + 2
         config.timeoutIntervalForRequest = 15
         config.waitsForConnectivity = false
         session = URLSession(configuration: config)
@@ -145,7 +145,15 @@ public final class URLSessionSpeedTransport: SpeedTransport {
     }
 
     public func download(_ bytes: Int) async throws -> SpeedTransfer {
-        let counter = DownloadCounter()
+        try await download(bytes, moving: nil)
+    }
+
+    public func download(_ bytes: Int, moving: @escaping Moving) async throws -> SpeedTransfer {
+        try await download(bytes, moving: Optional(moving))
+    }
+
+    private func download(_ bytes: Int, moving: Moving?) async throws -> SpeedTransfer {
+        let counter = DownloadCounter(moving: moving)
         let task = session.dataTask(with: request("dl/\(SpeedTest.sizeName(bytes)).bin"))
         task.delegate = counter
         let outcome = try await withTaskCancellationHandler {
@@ -154,16 +162,27 @@ public final class URLSessionSpeedTransport: SpeedTransport {
             task.cancel()
         }
         guard outcome.total > 0 else { throw SpeedFailure.badResponse("The test server sent no data.") }
-        // The rate leaves out the first chunk: it arrives with the time to the first byte.
-        let rate = outcome.total > outcome.first
+        // The rate leaves out the first chunk: it arrives with the time to the
+        // first byte. Not when the rest came in one burst, too quick to time.
+        let rate = outcome.total > outcome.first && outcome.end.timeIntervalSince(outcome.firstAt) >= 0.02
             ? SpeedTest.mbps(bytes: outcome.total - outcome.first, ms: outcome.end.timeIntervalSince(outcome.firstAt) * 1000)
             : SpeedTest.mbps(bytes: outcome.total, ms: outcome.end.timeIntervalSince(outcome.start) * 1000)
-        return SpeedTransfer(bytes: outcome.total, ms: outcome.end.timeIntervalSince(outcome.start) * 1000, mbps: rate)
+        return SpeedTransfer(bytes: outcome.total, ms: outcome.end.timeIntervalSince(outcome.start) * 1000, mbps: rate,
+                             pieces: outcome.pieces)
     }
 
     public func upload(_ bytes: Int, idleRttMs: Double) async throws -> SpeedTransfer {
+        try await upload(bytes, idleRttMs: idleRttMs, moving: nil)
+    }
+
+    public func upload(_ bytes: Int, idleRttMs: Double, moving: @escaping Moving) async throws -> SpeedTransfer {
+        try await upload(bytes, idleRttMs: idleRttMs, moving: Optional(moving))
+    }
+
+    private func upload(_ bytes: Int, idleRttMs: Double, moving: Moving?) async throws -> SpeedTransfer {
         let body = uploadData.prefix(min(bytes, SpeedTest.maxUpload))
         let started = Date()
+        let sent = UploadPieces(moving: moving)
         var upload = request("up", method: "POST")
         // In the address, not a header, as the website sends it: a header
         // would cost the Worker a preflight per upload in a browser.
@@ -173,7 +192,7 @@ public final class URLSessionSpeedTransport: SpeedTransport {
         }
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await session.upload(for: upload, from: body)
+            (data, response) = try await session.upload(for: upload, from: body, delegate: sent)
         } catch {
             throw Self.failure(error)
         }
@@ -186,7 +205,7 @@ public final class URLSessionSpeedTransport: SpeedTransport {
         // that time is too short, so never use less than this Mac's time
         // minus one idle round trip.
         let ms = max(serverMs, wall - idleRttMs, 1)
-        return SpeedTransfer(bytes: got, ms: wall, mbps: SpeedTest.mbps(bytes: got, ms: ms))
+        return SpeedTransfer(bytes: got, ms: wall, mbps: SpeedTest.mbps(bytes: got, ms: ms), pieces: sent.finish())
     }
 
     // MARK: Answers
@@ -229,6 +248,67 @@ private final class Timing: NSObject, URLSessionTaskDelegate, @unchecked Sendabl
     }
 }
 
+/// Cuts a transfer's progress into pieces of at least `minMs`, for the
+/// engine's slices (`SpeedTransfer.pieces`), and hands each one on as it's
+/// made. Not thread-safe: its owner locks.
+private struct PieceCutter {
+    static let minMs = 25.0
+    let moving: Moving?
+    private(set) var pieces: [SpeedSpan] = []
+    private var from: Double?
+    private var bytes = 0
+
+    init(moving: Moving?) { self.moving = moving }
+
+    /// Pieces start here, with nothing moved yet.
+    mutating func start(at t: Double = SpeedClock.uptimeMs()) {
+        from = t
+        bytes = 0
+    }
+
+    /// `count` more bytes moved by now; `force` closes the piece however short it is.
+    mutating func add(_ count: Int, force: Bool = false) -> SpeedSpan? {
+        guard let from else { return nil }
+        bytes += count
+        let now = SpeedClock.uptimeMs()
+        guard bytes > 0, force || now - from >= Self.minMs else { return nil }
+        let piece = SpeedSpan(start: from, end: now, bytes: bytes)
+        pieces.append(piece)
+        start(at: now)
+        return piece
+    }
+}
+
+/// Times an upload's body as it goes out, in pieces for the engine's slices.
+private final class UploadPieces: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var cutter: PieceCutter
+    private var sent: Int64 = 0
+
+    init(moving: Moving?) {
+        cutter = PieceCutter(moving: moving)
+        super.init()
+        cutter.start()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        lock.lock()
+        let count = Int(totalBytesSent - sent)
+        sent = totalBytesSent
+        let piece = cutter.add(count)
+        lock.unlock()
+        if let piece { cutter.moving?(piece) }
+    }
+
+    /// Every piece, once the answer is in.
+    func finish() -> [SpeedSpan] {
+        lock.lock(); defer { lock.unlock() }
+        _ = cutter.add(0, force: true)
+        return cutter.pieces
+    }
+}
+
 /// Counts a download's bytes as they arrive, keeping none of them.
 private final class DownloadCounter: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     struct Outcome: Sendable {
@@ -237,9 +317,14 @@ private final class DownloadCounter: NSObject, URLSessionDataDelegate, @unchecke
         var end: Date
         var first: Int
         var total: Int
+        var pieces: [SpeedSpan]
     }
 
     private let lock = NSLock()
+    private var cutter: PieceCutter
+
+    init(moving: Moving?) { cutter = PieceCutter(moving: moving) }
+
     private var start = Date()
     private var firstAt: Date?
     private var first = 0
@@ -266,12 +351,19 @@ private final class DownloadCounter: NSObject, URLSessionDataDelegate, @unchecke
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
+        var piece: SpeedSpan?
         if total == 0 {
+            // The first chunk comes with the time to the first byte: pieces start after it.
             first = data.count
             firstAt = Date()
+            cutter.start()
+        } else {
+            piece = cutter.add(data.count)
         }
         total += data.count
+        lock.unlock()
+        if let piece { cutter.moving?(piece) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -279,7 +371,10 @@ private final class DownloadCounter: NSObject, URLSessionDataDelegate, @unchecke
         let continuation = self.continuation
         self.continuation = nil
         let end = Date()
-        let outcome = Outcome(start: start, firstAt: firstAt ?? end, end: end, first: first, total: total)
+        _ = cutter.add(0, force: true)
+        // Pieces only when the rest took long enough to time, as for the rate.
+        let pieces = end.timeIntervalSince(firstAt ?? end) >= 0.02 ? cutter.pieces : []
+        let outcome = Outcome(start: start, firstAt: firstAt ?? end, end: end, first: first, total: total, pieces: pieces)
         let status = self.status
         lock.unlock()
         guard let continuation else { return }
