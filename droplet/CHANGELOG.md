@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- Steadier speed test results, measured the same way as the updated speed test on dotquad.app. Downloads run 6 transfers at once instead of 4. The result is the speed the line held for most of the test, so one slow transfer near the end no longer pulls it down. Uploads no longer read up to twice the real speed when macOS sends them one after another. The live reading no longer jumps high on the first small files.
+
 ## [1.3.0] - 2026-12-05
 
 - `am_i_on_vpn` now checks this Mac's own tunnel as well as dotquad.app, so it agrees with the VPN shield. `vpn` is true when either says so, and it answers with lookups off from the tunnel alone. New fields: `through_tunnel`, `tunnel`, `vpn_address` (dotquad.app's answer, which `vpn` used to be) and `note` when the public IP couldn't be checked.

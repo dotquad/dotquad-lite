@@ -38,8 +38,26 @@ public enum SpeedTest {
 
     /// How long each of the download and upload phases runs, ramp included, in ms.
     public static let phaseMs = 8000.0
-    /// Transfers running at once in the steady part of a phase.
-    public static let streams = 4
+    /// Transfers running at once in the steady part of each phase, as the
+    /// website's STREAMS. Parallel requests fill the line better: 6 downloads
+    /// made about 7% more than 4. Uploads stay at 4, so a round of 10 MB
+    /// uploads still fits in the phase on slower lines.
+    public nonisolated static func streams(_ phase: SpeedPhase) -> Int { phase == .download ? 6 : 4 }
+    /// The steady part's speed comes from short slices of time: each transfer's
+    /// data is placed in the time it was moving (by its pieces, when the
+    /// transport reports them), the data in each slice is added up across
+    /// streams, and the result is one slice by percentile (`slicePercentile`).
+    /// One stalled transfer then can't drag the result down.
+    public nonisolated static let sliceMs = 250.0
+    /// Which slice: the 90th for downloads, as Cloudflare's test reports. Uploads take the median:
+    /// URLSession counts an upload's bytes as they go into the socket, in bursts, and on
+    /// December 21, 2026 the 90th read 41 to 49 Mbit/s on a line networkQuality put at 31 to 38,
+    /// where the median read 30 to 36.
+    public nonisolated static func slicePercentile(_ phase: SpeedPhase) -> Double { phase == .upload ? 50 : 90 }
+    /// Fewer slices than this, on a slow line, and the steady part uses its total.
+    public nonisolated static let minSlices = 4
+    /// Ramp transfers quicker than this are too short to show as the live speed.
+    public static let minLiveMs = 100.0
     /// The ramp stops at the first size that takes at least this long on its
     /// own. Uploads aim longer, so a test makes fewer requests to the Worker.
     public static func rampTargetMs(_ phase: SpeedPhase) -> Double { phase == .upload ? 800 : 300 }
@@ -85,6 +103,40 @@ public enum SpeedTest {
 
     public nonisolated static func mbps(bytes: Int, ms: Double) -> Double {
         ms > 0 ? Double(bytes) * 8 / ms / 1000 : 0
+    }
+
+    /// When a transfer's data was moving: it ended at `end` at its own rate,
+    /// so it started that long before, never before `begun`.
+    public nonisolated static func span(of r: SpeedTransfer, begun: Double, end: Double) -> SpeedSpan {
+        let moving = r.mbps > 0 ? Double(r.bytes) * 8 / (r.mbps * 1000) : end - begun
+        return SpeedSpan(start: max(begun, end - moving), end: end, bytes: r.bytes)
+    }
+
+    /// The speed in each whole slice from `from` to `to`, every span's data spread evenly.
+    public nonisolated static func sliceRates(_ spans: [SpeedSpan], from: Double, to: Double,
+                                              sliceMs: Double = sliceMs) -> [Double] {
+        var rates: [Double] = []
+        var a = from
+        while a + sliceMs <= to {
+            let b = a + sliceMs
+            var bytes = 0.0
+            for s in spans where s.end > s.start {
+                let overlap = min(b, s.end) - max(a, s.start)
+                if overlap > 0 { bytes += Double(s.bytes) * overlap / (s.end - s.start) }
+            }
+            rates.append(bytes * 8 / sliceMs / 1000)
+            a = b
+        }
+        return rates
+    }
+
+    /// The steady part's speed: the slices' percentile, or the total on too few slices.
+    public nonisolated static func steadyRate(_ spans: [SpeedSpan], from: Double, to: Double,
+                                              percentile p: Double = slicePercentile(.download)) -> Double? {
+        let slices = sliceRates(spans, from: from, to: to)
+        if slices.count >= minSlices { return percentile(slices, p) }
+        let bytes = spans.reduce(0) { $0 + $1.bytes }
+        return bytes > 0 ? mbps(bytes: bytes, ms: to - from) : nil
     }
 
     public nonisolated static func grade(addedMs: Double?) -> SpeedGrade? {
@@ -167,14 +219,14 @@ public enum SpeedTest {
 
         // 3 and 4. Download, then upload, each with round trips measured while it runs.
         let down = try await phase(.download, sizes: downSizes, cap: caps.download, t: t, clock: clock, report: onProgress) {
-            try await t.download($0)
+            try await t.download($0, moving: $1)
         }
         // When the Worker refuses uploads for want of a pass, the download and
         // the latency still stand: the result says upload wasn't measured.
         let up: (mbps: Double, bytes: Int, pings: [Double])?
         do {
             up = try await phase(.upload, sizes: upSizes, cap: caps.upload, t: t, clock: clock, report: onProgress) {
-                try await t.upload($0, idleRttMs: rtt)
+                try await t.upload($0, idleRttMs: rtt, moving: $1)
             }
         } catch SpeedFailure.passRequired {
             up = nil
@@ -197,7 +249,7 @@ public enum SpeedTest {
     private static func phase(
         _ name: SpeedPhase, sizes: [Int], cap: Int, t: any SpeedTransport, clock: SpeedClock,
         report: @escaping @MainActor @Sendable (SpeedProgress) -> Void,
-        transfer: @escaping @MainActor @Sendable (Int) async throws -> SpeedTransfer
+        transfer: @escaping @MainActor @Sendable (Int, @escaping Moving) async throws -> SpeedTransfer
     ) async throws -> (mbps: Double, bytes: Int, pings: [Double]) {
         let state = PhaseState(start: clock.now())
         let elapsed: @MainActor @Sendable () -> Double = { clock.now() - state.start }
@@ -232,37 +284,66 @@ public enum SpeedTest {
         for (i, s) in sizes.enumerated() {
             try Task.checkCancellation()
             size = s
-            let r = try await transfer(s)
+            let r = try await transfer(s, { _ in })
             state.bytes += r.bytes
             if i > 0 { ramp.append(r.mbps) }
-            state.live = r.mbps  // The latest, not the highest: one quick small file can read high.
-            tick()
+            // The latest, not the highest. The first transfer and very quick
+            // ones stay out: a small file can arrive in one burst.
+            if i > 0 && r.ms >= minLiveMs {
+                state.live = r.mbps
+                tick()
+            }
             if r.ms >= rampTargetMs(name) || elapsed() >= phaseMs { break }
         }
 
-        // Steady part: all the data the streams move, divided by the wall time
-        // it took. The live figure is the streams' latest rates added up, as
-        // each has a share of the line.
+        // Steady part: its speed comes from slices of it (`steadyRate`). The
+        // live figure is the higher of the slices so far and the streams'
+        // latest rates added up, and it changes only while every stream runs.
+        let count = streams(name), pct = slicePercentile(name)
         let steadyStart = clock.now()
         let chosen = size
         let more: @MainActor @Sendable () -> Bool = {
             elapsed() < phaseMs && state.bytes + chosen <= cap && !Task.isCancelled
         }
         if more() {
-            state.latest = Array(repeating: nil, count: streams)
-            state.running = streams
-            // Four tasks of their own, cancelled with the run, or all together when one fails.
-            let workers = (0..<streams).map { i in
+            state.latest = Array(repeating: nil, count: count)
+            state.moving = Array(repeating: [], count: count)
+            state.serial = Array(repeating: 0, count: count)
+            state.running = count
+            // Tasks of their own, cancelled with the run, or all together when one fails.
+            let workers = (0..<count).map { i in
                 Task { @MainActor in
                     while more() {
                         state.bytes += chosen  // Reserved now, so parallel streams respect the cap.
-                        let r = try await transfer(chosen)
+                        let begun = clock.now()
+                        let serial = state.serial[i]
+                        // The data as it moves, from a transport that can tell. Pieces
+                        // that land after their transfer has finished are left out: the
+                        // finished transfer brings them all.
+                        let r = try await transfer(chosen) { piece in
+                            Task { @MainActor in
+                                guard state.serial[i] == serial else { return }
+                                state.moving[i].append(piece)
+                                state.measured = true
+                            }
+                        }
+                        state.serial[i] += 1
+                        state.moving[i] = []
                         state.bytes += r.bytes - chosen
-                        state.steadyBytes += r.bytes
+                        state.spans += r.pieces.isEmpty ? [span(of: r, begun: begun, end: clock.now())] : r.pieces
                         state.latest[i] = r.mbps
-                        let known = state.latest.compactMap { $0 }
-                        state.live = known.reduce(0, +) / Double(known.count) * Double(state.running)
-                        tick()
+                        if state.running == count {
+                            let now = clock.now()
+                            if state.measured {
+                                // The finished transfers and what the others have moved so far.
+                                state.live = steadyRate(state.spans + state.moving.flatMap { $0 }, from: steadyStart, to: now, percentile: pct) ?? 0
+                            } else {
+                                let known = state.latest.compactMap { $0 }
+                                let streamsSum = known.reduce(0, +) / Double(known.count) * Double(state.running)
+                                state.live = max(steadyRate(state.spans, from: steadyStart, to: now, percentile: pct) ?? 0, streamsSum)
+                            }
+                            tick()
+                        }
                     }
                     state.latest[i] = nil
                     state.running -= 1
@@ -280,10 +361,7 @@ public enum SpeedTest {
             }
         }
         try Task.checkCancellation()
-        let steadyMs = clock.now() - steadyStart
-        let rate = state.steadyBytes > 0
-            ? mbps(bytes: state.steadyBytes, ms: steadyMs)
-            : (percentile(ramp, 90) ?? state.live)
+        let rate = steadyRate(state.spans, from: steadyStart, to: clock.now(), percentile: pct) ?? percentile(ramp, 90) ?? state.live
         report(SpeedProgress(phase: name, fraction: at(name, 1), mbps: round1(rate)))
         state.done = true
         return (rate, state.bytes, state.pings)
@@ -294,7 +372,12 @@ public enum SpeedTest {
         let start: Double
         var done = false
         var bytes = 0
-        var steadyBytes = 0
+        var spans: [SpeedSpan] = []
+        /// What each stream's transfer in flight has moved so far, and which transfer that is.
+        var moving: [[SpeedSpan]] = []
+        var serial: [Int] = []
+        /// The transport tells how the data moves, so the live figure needs no estimate.
+        var measured = false
         var live = 0.0
         var pings: [Double] = []
         var latest: [Double?] = []
@@ -372,19 +455,41 @@ public struct SpeedServer: Codable, Equatable, Sendable {
     }
 }
 
+/// One finished transfer on the phase's clock: when its data was moving, and how much.
+public struct SpeedSpan: Sendable, Equatable {
+    public var start: Double
+    public var end: Double
+    public var bytes: Int
+
+    public init(start: Double, end: Double, bytes: Int) {
+        self.start = start
+        self.end = end
+        self.bytes = bytes
+    }
+}
+
 public struct SpeedTransfer: Sendable, Equatable {
     public var bytes: Int
     /// Wall time for the whole request, from sending to the last byte, in ms.
     public var ms: Double
     /// This request's own rate in Mbit/s, without the time to the first byte.
     public var mbps: Double
+    /// How its data moved, piece by piece, on `SpeedClock.uptimeMs`'s clock,
+    /// when the transport can tell. Without them the engine spreads the data
+    /// evenly over the transfer's time, which reads high when parallel uploads
+    /// are served one after another over one connection.
+    public var pieces: [SpeedSpan]
 
-    public init(bytes: Int, ms: Double, mbps: Double) {
+    public init(bytes: Int, ms: Double, mbps: Double, pieces: [SpeedSpan] = []) {
         self.bytes = bytes
         self.ms = ms
         self.mbps = mbps
+        self.pieces = pieces
     }
 }
+
+/// Where a transport reports each piece of data as it moves.
+public typealias Moving = @Sendable (SpeedSpan) -> Void
 
 /// How the test reaches the server: URLSession in the Droplet, a fake line in the tests.
 @MainActor
@@ -396,6 +501,16 @@ public protocol SpeedTransport: AnyObject, Sendable {
     func download(_ bytes: Int) async throws -> SpeedTransfer
     /// `idleRttMs` is taken off when the server's own timing is missing.
     func upload(_ bytes: Int, idleRttMs: Double) async throws -> SpeedTransfer
+    /// The same, reporting each piece of data as it moves, on `SpeedClock.uptimeMs`'s clock.
+    func download(_ bytes: Int, moving: @escaping Moving) async throws -> SpeedTransfer
+    func upload(_ bytes: Int, idleRttMs: Double, moving: @escaping Moving) async throws -> SpeedTransfer
+}
+
+public extension SpeedTransport {
+    func download(_ bytes: Int, moving: @escaping Moving) async throws -> SpeedTransfer { try await download(bytes) }
+    func upload(_ bytes: Int, idleRttMs: Double, moving: @escaping Moving) async throws -> SpeedTransfer {
+        try await upload(bytes, idleRttMs: idleRttMs)
+    }
 }
 
 /// The time and waiting the engine uses, so the tests can run a whole test in an instant.
@@ -409,9 +524,12 @@ public struct SpeedClock: Sendable {
         self.sleep = sleep
     }
 
+    /// The live clock's time, for transports that time pieces of data off the main actor.
+    public nonisolated static func uptimeMs() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 }
+
     public static var live: SpeedClock {
         SpeedClock(
-            now: { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000 },
+            now: { uptimeMs() },
             sleep: { ms in try? await Task.sleep(nanoseconds: UInt64(max(0, ms) * 1_000_000)) }
         )
     }
