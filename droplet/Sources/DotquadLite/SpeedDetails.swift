@@ -38,7 +38,7 @@ import SwiftUI
 
 private enum SpeedDetailsSize {
     static let width: CGFloat = 560
-    static let height: CGFloat = 340
+    static let height: CGFloat = 360
 }
 
 extension DotquadLiteDroplet: ExpandedSurfaceHosting, ExpandedSurfaceProviding {
@@ -257,7 +257,7 @@ struct SpeedDetails: View {
                      ? "The Mac has moved to another network since. Test again to measure this one."
                      : finding.detail(unit))
                     .droppyWidgetText(.secondary)
-                    .lineLimit(3)
+                    .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -270,12 +270,15 @@ struct SpeedDetails: View {
         let latency = (r?.rttMs ?? speed.idleRttMs).map { "\(SpeedText.ms($0)) ms" } ?? "–"
         let jitter = (r?.jitterMs ?? speed.liveJitterMs).map { "\(SpeedText.ms($0)) ms" } ?? "–"
         let added = (r?.addedMs ?? speed.liveAddedMs).map { "+\(SpeedText.ms($0)) ms" } ?? "–"
-        let server = (r?.server ?? speed.server).map { [$0.colo, $0.city].compactMap { $0 }.joined(separator: " · ") }
+        let server = (r?.server ?? speed.server).map { $0.city ?? $0.colo }
         return HStack(alignment: .top, spacing: DroppySpacing.lg) {
             VStack(alignment: .leading, spacing: metrics.rowSpacing) {
                 ShelfWidgetValueRow("Latency", value: latency, systemImage: "timer")
+                    .help(SpeedText.latencyHelp)
                 ShelfWidgetValueRow("Jitter", value: jitter, systemImage: "waveform.path")
-                ShelfWidgetValueRow("Under load", value: added, systemImage: "chart.line.uptrend.xyaxis")
+                    .help(SpeedText.jitterHelp)
+                ShelfWidgetValueRow("Latency under load", value: added, systemImage: "chart.line.uptrend.xyaxis")
+                    .help(SpeedText.underLoadHelp)
             }
             .frame(maxWidth: .infinity)
             Rectangle()
@@ -283,6 +286,7 @@ struct SpeedDetails: View {
                 .frame(width: 1)
             VStack(alignment: .leading, spacing: metrics.rowSpacing) {
                 ShelfWidgetValueRow("Wi-Fi link", value: speed.context?.wifi?.summary(unit) ?? "–", systemImage: "wifi")
+                    .help(SpeedText.wifiHelp)
                 ShelfWidgetValueRow("Server", value: server ?? "–", systemImage: "server.rack")
                 ShelfWidgetValueRow("Data used", value: r.map { SpeedText.bytes($0.downloadBytes + $0.uploadBytes) } ?? "–", systemImage: "arrow.up.arrow.down")
             }
@@ -291,11 +295,19 @@ struct SpeedDetails: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Where it measured to, and what the distance means for the latency.
+    /// Whether the finding is something to act on. It gets the room then.
+    private var explainsProblem: Bool {
+        guard let finding = speed.finding, !speed.onAnotherNetwork else { return false }
+        if case .verdict = finding { return false }
+        return true
+    }
+
+    /// Where it measured to, and what the distance means for the latency:
+    /// the second part only when there's no problem to explain above.
     @ViewBuilder
     private var route: some View {
         if let server = speed.result?.server ?? speed.server {
-            let note = speed.result.flatMap { SpeedText.distanceNote(km: speed.distanceKm, rttMs: $0.rttMs) }
+            let note = explainsProblem ? nil : speed.result.flatMap { SpeedText.distanceNote(km: speed.distanceKm, rttMs: $0.rttMs) }
             Text([SpeedText.routeLine(server, km: speed.distanceKm) + ".", note].compactMap { $0 }.joined(separator: " "))
                 .droppyWidgetText(.caption)
                 .lineLimit(2)

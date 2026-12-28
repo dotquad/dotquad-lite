@@ -4,11 +4,12 @@
 //
 //  Dotquad Lite's page in Droppy's Settings:
 //
+//  - My IP: the opt-in switch with what it sends in plain sight, a link to
+//    dotquad.app and the user guide.
 //  - Look up on dotquad.app: how to use the Look Up widget, with buttons to
 //    open it and change its shortcut. The field itself lives in the widget.
 //  - The speed test: what it measures and moves, its shortcut, and the unit
 //    speeds are shown in.
-//  - The opt-in switch, a link to dotquad.app and the user guide.
 //  - Alerts, as a HUD or a notification, and the test.
 //  - Live activities, and the lock screen row.
 //  - The privacy note.
@@ -50,15 +51,31 @@ private struct DotquadLiteSettings: View {
     var body: some View {
         DropletSettingsPane {
             DropletSettingsSection {
+                settingsSectionHeader("My IP")
+            } content: {
+                DropletSettingsCard {
+                    DropletToggleRow(
+                        title: "Look up my public IP",
+                        isOn: droplet.lookupsOnBinding
+                    )
+                    // In plain sight, not behind the row's ⓘ: it's what the switch agrees to.
+                    SettingsNote(title: "What it sends", text: LiteText.consentNotice)
+                    DropletControlRow(title: "Website") {
+                        Button("Open dotquad.app") { droplet.openWebsite() }
+                            .buttonStyle(.bordered)
+                    }
+                    DropletControlRow(title: "Help") {
+                        Button("User Guide") { droplet.open(HandOff.guide()) }
+                            .buttonStyle(.bordered)
+                    }
+                }
+            }
+
+            DropletSettingsSection {
                 settingsSectionHeader("Look up on dotquad.app")
             } content: {
                 DropletSettingsCard {
-                    DropletStackedRow(title: "The Look Up widget") {
-                        Text(LiteText.lookUpNote)
-                            .font(.system(size: 12))
-                            .foregroundStyle(AdaptiveColors.secondaryTextAuto)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    SettingsNote(title: "The Look Up widget", text: LiteText.lookUpNote)
                     DropletControlRow(title: "Look Up") {
                         HStack(spacing: 8) {
                             Button("Change Shortcut") { droplet.host?.workspace.openShortcuts() }
@@ -74,12 +91,7 @@ private struct DotquadLiteSettings: View {
                 settingsSectionHeader("Speed test")
             } content: {
                 DropletSettingsCard {
-                    DropletStackedRow(title: "The Speed Test widget") {
-                        Text(LiteText.speedNote)
-                            .font(.system(size: 12))
-                            .foregroundStyle(AdaptiveColors.secondaryTextAuto)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    SettingsNote(title: "The Speed Test widget", text: LiteText.speedNote)
                     DropletControlRow(title: "Speed Test") {
                         HStack(spacing: 8) {
                             Button("Set Shortcut") { droplet.host?.workspace.openShortcuts() }
@@ -88,39 +100,13 @@ private struct DotquadLiteSettings: View {
                                 .buttonStyle(.bordered)
                         }
                     }
-                    DropletGroupedPickerRow(title: "Show speeds in") {
+                    DropletGroupedPickerRow(title: "Show speeds in", subtitle: LiteText.speedUnitNote) {
                         Picker("Show speeds in", selection: droplet.speedUnitBinding) {
                             ForEach(RateUnit.allCases, id: \.self) { unit in
                                 Text(unit.title).tag(unit)
                             }
                         }
                         .labelsHidden()
-                    }
-                    DropletStackedRow(title: "Mbit/s or MB/s") {
-                        Text(LiteText.speedUnitNote)
-                            .font(.system(size: 12))
-                            .foregroundStyle(AdaptiveColors.secondaryTextAuto)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-
-            DropletSettingsSection {
-                settingsSectionHeader("My IP")
-            } content: {
-                DropletSettingsCard {
-                    DropletToggleRow(
-                        title: "Look up my public IP",
-                        subtitle: LiteText.consentNotice,
-                        isOn: droplet.lookupsOnBinding
-                    )
-                    DropletControlRow(title: "Website") {
-                        Button("Open dotquad.app") { droplet.openWebsite() }
-                            .buttonStyle(.bordered)
-                    }
-                    DropletControlRow(title: "Help") {
-                        Button("User Guide") { droplet.open(HandOff.guide()) }
-                            .buttonStyle(.bordered)
                     }
                 }
             }
@@ -131,12 +117,13 @@ private struct DotquadLiteSettings: View {
                 DropletSettingsCard {
                     DropletToggleRow(
                         title: "Alert when my public IP changes",
-                        subtitle: droplet.lookupsOn
-                            ? LiteText.publicAlertNote
-                            : "Turn on \"Look up my public IP\" first.",
+                        subtitle: LiteText.publicAlertNote,
                         isOn: droplet.alertsPublicBinding
                     )
                     .disabled(!droplet.lookupsOn)
+                    if !droplet.lookupsOn {
+                        SettingsNote(title: "Needs lookups", text: "To get public IP alerts, turn on \"Look up my public IP\" above.")
+                    }
                     DropletToggleRow(
                         title: "Alert when my VPN turns on or off",
                         subtitle: droplet.lookupsOn ? LiteText.vpnAlertNote : LiteText.vpnAlertLocalNote,
@@ -152,19 +139,13 @@ private struct DotquadLiteSettings: View {
                         subtitle: LiteText.internetAlertNote,
                         isOn: droplet.alertsInternetBinding
                     )
-                    DropletGroupedPickerRow(title: "Show alerts as") {
+                    DropletGroupedPickerRow(title: "Show alerts as", subtitle: LiteText.alertStyleNote) {
                         Picker("Show alerts as", selection: droplet.alertStyleBinding) {
                             ForEach(AlertStyle.allCases, id: \.self) { style in
                                 Text(style.title).tag(style)
                             }
                         }
                         .labelsHidden()
-                    }
-                    DropletStackedRow(title: "HUD or notification") {
-                        Text(LiteText.alertStyleNote)
-                            .font(.system(size: 12))
-                            .foregroundStyle(AdaptiveColors.secondaryTextAuto)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
                     DropletControlRow(title: "Test the alerts") {
                         HStack(spacing: 8) {
@@ -245,10 +226,10 @@ private struct DotquadLiteSettings: View {
                     )
                     DropletToggleRow(
                         title: "Include my IP",
-                        subtitle: LiteText.lockScreenIPNote,
                         isOn: droplet.lockScreenIPBinding
                     )
                     .disabled(!droplet.lockScreenOn || !droplet.lookupsOn)
+                    SettingsNote(title: "Before you turn it on", text: LiteText.lockScreenIPNote)
                 }
             }
 
@@ -256,14 +237,29 @@ private struct DotquadLiteSettings: View {
                 settingsSectionHeader("Privacy")
             } content: {
                 DropletSettingsCard {
-                    DropletStackedRow(title: "What Dotquad Lite sends") {
-                        Text(LiteText.privacyNote)
-                            .font(.system(size: 12))
-                            .foregroundStyle(AdaptiveColors.secondaryTextAuto)
-                            .fixedSize(horizontal: false, vertical: true)
+                    SettingsNote(title: "What Dotquad Lite sends", text: LiteText.privacyNote)
+                    DropletControlRow(title: "The full list") {
+                        Button("Privacy Guide") { droplet.open(HandOff.guide("privacy")) }
+                            .buttonStyle(.bordered)
                     }
                 }
             }
+        }
+    }
+}
+
+/// A sentence or two that's always visible. DroppyKit's `subtitle` shows only
+/// as an ⓘ, so anything the user should read before switching goes here.
+private struct SettingsNote: View {
+    let title: String
+    let text: String
+
+    var body: some View {
+        DropletStackedRow(title: title) {
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(AdaptiveColors.secondaryTextAuto)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -392,10 +392,11 @@ struct SpeedWidget: View {
         let added = (r?.addedMs ?? speed.liveAddedMs).map { "+\(SpeedText.ms($0)) ms" } ?? "–"
         VStack(alignment: .leading, spacing: metrics.rowSpacing) {
             ShelfWidgetValueRow("Latency", value: latency, systemImage: "timer")
-                .help("Latency (the round-trip time) while the line is idle: the median of 20 round trips.")
+                .help(SpeedText.latencyHelp)
             ShelfWidgetValueRow("Jitter", value: jitter, systemImage: "waveform.path")
-                .help("How much latency varies from one round trip to the next.")
-            ShelfWidgetValueRow("Under load", value: added, systemImage: "chart.line.uptrend.xyaxis")
+                .help(SpeedText.jitterHelp)
+            // The full name doesn't fit the shelf's column; its help says it.
+            ShelfWidgetValueRow(extended ? "Latency under load" : "Under load", value: added, systemImage: "chart.line.uptrend.xyaxis")
                 .help(underLoadHelp)
             if extended {
                 if let wifi = speed.context?.wifi, let summary = wifi.summary(unit) {
@@ -403,7 +404,7 @@ struct SpeedWidget: View {
                         .help(wifiHelp(wifi))
                 }
                 if let server = speed.result?.server ?? speed.server {
-                    ShelfWidgetValueRow("Server", value: [server.colo, server.city].compactMap { $0 }.joined(separator: " · "), systemImage: "server.rack")
+                    ShelfWidgetValueRow("Server", value: server.city ?? server.colo, systemImage: "server.rack")
                 }
                 if let r {
                     ShelfWidgetValueRow("Data used", value: SpeedText.bytes(r.downloadBytes + r.uploadBytes), systemImage: "arrow.up.arrow.down")
@@ -416,11 +417,11 @@ struct SpeedWidget: View {
         if let r = speed.result, let grade = r.grade, let added = r.addedMs {
             return SpeedText.verdictText(grade, added: added)
         }
-        return "How much latency rises while the line is full. Under 30 ms is good, over 100 ms is poor."
+        return SpeedText.underLoadHelp
     }
 
     private func wifiHelp(_ wifi: WiFiLink) -> String {
-        var parts = ["This Mac's Wi-Fi link rate, read from the Mac. Wi-Fi delivers about half to two thirds of it."]
+        var parts = [SpeedText.wifiHelp]
         if let rssi = wifi.rssi, let word = wifi.signalWord { parts.append("Signal \(SpeedText.dBm(rssi)) (\(word.lowercased())).") }
         if let channel = wifi.channel { parts.append("Channel \(channel).") }
         return parts.joined(separator: " ")
@@ -469,7 +470,9 @@ struct SpeedWidget: View {
                     .droppyWidgetText(.title)
                 Text(speed.problem ?? "Download, upload and latency")
                     .droppyWidgetText(.caption)
-                    .lineLimit(2)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.9)
+                    .help(speed.problem ?? "")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -547,14 +550,15 @@ struct SpeedStage: View {
 
     private var accessibilityText: String {
         guard let server = speed.result?.server ?? speed.server else { return "Route to Cloudflare's nearest location" }
-        return "Route to Cloudflare \(server.colo)"
+        return "Route to Cloudflare in \(server.city ?? server.colo)"
     }
 
     private func canvas(now: Date) -> some View {
         // Amber while latency under load is high, and after a test that graded poor.
         let poor = !speed.isRunning && speed.result?.grade == .poor
         let resolvedTint = speed.underLoad || poor ? LiteColor.flag : LiteColor.signal
-        let serverName = (speed.result?.server ?? speed.server)?.colo ?? "Cloudflare"
+        let place = speed.result?.server ?? speed.server
+        let serverName = place.map { $0.city ?? $0.colo } ?? "Cloudflare"
         return Canvas { context, size in
             motion.step(now: now, speed: speed, reduceMotion: reduceMotion)
             let routeY: CGFloat = 6
@@ -612,7 +616,7 @@ struct SpeedStage: View {
             context.fill(Path(ellipseIn: youDot), with: .color(ink.opacity(active ? 0.85 : 0.35)))
 
             // Labels under the two ends.
-            let labelFont = Font.system(size: 9, weight: .semibold)
+            let labelFont = Font.system(size: 10, weight: .semibold)
             context.draw(
                 Text(youLabel).font(labelFont).foregroundColor(ink.opacity(0.55)),
                 at: CGPoint(x: you.x - 3, y: routeY + 9), anchor: .topLeading

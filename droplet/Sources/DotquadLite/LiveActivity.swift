@@ -207,7 +207,7 @@ enum ActivityTopic: Equatable {
 
 // MARK: - Views
 
-/// The leading glyph: a teal shield for the VPN, an amber Wi-Fi warning
+/// The leading glyph: an amber shield for the VPN, as its chip is, and an amber Wi-Fi warning
 /// while the internet is out. No padding or frame: the host insets the wing.
 private struct ActivityGlyph: View {
     @ObservedObject var droplet: DotquadLiteDroplet
@@ -232,7 +232,7 @@ private struct ActivityGlyph: View {
             tint = speed.underLoad ? LiteColor.flag : LiteColor.signal
         case .internet(.offline)?: (symbol, tint) = ("wifi.slash", LiteColor.flag)
         case .internet?: (symbol, tint) = ("wifi.exclamationmark", LiteColor.flag)
-        default: (symbol, tint) = ("lock.shield.fill", LiteColor.signal)
+        default: (symbol, tint) = ("lock.shield.fill", LiteColor.flag)
         }
         return Image(systemName: symbol)
             .font(.system(size: DroppyLiveActivityMetrics.iconSize, weight: .semibold))

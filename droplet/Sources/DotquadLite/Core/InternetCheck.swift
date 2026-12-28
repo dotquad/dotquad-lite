@@ -113,6 +113,10 @@ private final class Probe: @unchecked Sendable {
 // MARK: - Alerts
 
 public extension IPChange {
+    /// The page macOS itself opens to reach a network's sign-in page: such a
+    /// network answers it with its own. Plain HTTP, or it couldn't.
+    static let signInPage = URL(string: "http://captive.apple.com/")!
+
     /// The alert for the internet changing, or nil. Plain offline says
     /// nothing: Droppy's own HUD does. Coming back says "Back online" only
     /// after Dotquad Lite said it was out.
@@ -130,7 +134,8 @@ public extension IPChange {
             return IPAlert(
                 kind: .internet, title: "Sign in to this network",
                 body: "\(place) is connected, but it wants you to sign in before anything loads.",
-                symbol: "wifi.exclamationmark", short: "Sign in", isWarning: true
+                symbol: "wifi.exclamationmark", short: "Sign in", isWarning: true,
+                signInPage: signInPage
             )
         case .online:
             guard old == .noInternet || old == .signIn else { return nil }

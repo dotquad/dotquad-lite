@@ -99,6 +99,10 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     /// When the Mac's tunnel last said the VPN changed, so dotquad.app's
     /// answer a moment later doesn't say it again.
     private var tunnelAlertAt: Date?
+    /// The address each alert showed last, so Copy copies what it says.
+    private var alertAddresses: [IPAlert.Kind: String] = [:]
+    /// Asks again when a 429's wait is over, if someone is still looking.
+    private var busyTask: Task<Void, Never>?
     /// What happened to the last alert, for the test button in Settings.
     @Published private(set) var lastAlertOutcome: AlertOutcome?
     /// Why the last notification didn't show, when one was tried and didn't.
@@ -143,6 +147,8 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         moveTask = nil
         internetTask?.cancel()
         internetTask = nil
+        busyTask?.cancel()
+        busyTask = nil
         pathMonitor?.cancel()
         pathMonitor = nil
         preferencesCancellable?.cancel()
@@ -272,19 +278,20 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     @discardableResult
     func show(_ alert: IPAlert) -> AlertOutcome {
         guard let host else { return record(.refused, alert) }
-        let tint = alert.isWarning ? LiteColor.flag : LiteColor.signal
+        let tint = alert.isAmber ? LiteColor.flag : LiteColor.signal
         let kind = alert.kind
+        let buttons = self.buttons(for: alert)
+        alertAddresses[kind] = alert.address
         let card = DropletHUDCard(
             title: alert.title,
             message: alert.body,
             systemImage: alert.symbol,
             tint: tint,
-            actions: kind == .internet ? [] : [
-                DropletHUDAction(id: "copy", title: "Copy") { [weak self] in self?.perform("copy", for: kind) },
-                DropletHUDAction(id: "open", title: kind == .localIP ? "Look Up" : "Open", isPrimary: true) { [weak self] in
-                    self?.perform("open", for: kind)
-                },
-            ]
+            actions: buttons.map { button in
+                DropletHUDAction(id: button.id, title: button.title, isPrimary: button.id != "copy") { [weak self] in
+                    self?.perform(button.id, for: kind)
+                }
+            }
         )
         let request = DropletHUDRequest(
             id: "alert-\(kind.rawValue)",
@@ -308,10 +315,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
             title: alert.title,
             body: alert.body,
             systemImage: alert.symbol,
-            actions: kind == .internet ? [] : [
-                DropletNotificationAction(id: "copy", title: "Copy"),
-                DropletNotificationAction(id: "open", title: kind == .localIP ? "Look Up" : "Open"),
-            ]
+            actions: buttons.map { DropletNotificationAction(id: $0.id, title: $0.title) }
         )
         lastNotificationIssue = nil
         lastHUDIssue = nil
@@ -336,6 +340,18 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         return record(.refused, alert)
     }
 
+    /// An alert's buttons. Copy only when there's something to copy.
+    private func buttons(for alert: IPAlert) -> [(id: String, title: String)] {
+        switch alert.kind {
+        case .test: return []
+        case .internet: return alert.signInPage == nil ? [] : [("sign-in", "Open Sign-In Page")]
+        case .speed: return [("copy", "Copy"), ("open", "Open")]
+        case .publicIP, .vpn, .localIP:
+            let open = ("open", alert.kind == .localIP ? "Look Up" : "Open")
+            return alert.address == nil ? [open] : [("copy", "Copy"), open]
+        }
+    }
+
     private func record(_ outcome: AlertOutcome, _ alert: IPAlert) -> AlertOutcome {
         host?.log.notice("alert \(alert.kind.rawValue): \(outcome.rawValue), notification \(lastNotificationIssue?.rawValue ?? "-"), hud \(lastHUDIssue?.rawValue ?? "-")")
         lastAlertOutcome = outcome
@@ -349,11 +365,11 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
 
     private func perform(_ action: String, for kind: IPAlert.Kind) {
         switch (action, kind) {
-        case (_, .internet): break
+        case ("sign-in", .internet): host?.workspace.open(IPChange.signInPage)
+        case (_, .internet), (_, .test): break
         case ("copy", .speed): copySpeedResult()
         case ("open", .speed): showSpeedDetails()
-        case ("copy", .localIP): copyLocalIP()
-        case ("copy", _): copyIP()
+        case ("copy", _): copy(alertAddresses[kind])
         case ("open", .localIP): openLookUp()
         case ("open", _): openOnWebsite()
         default: break
@@ -383,6 +399,8 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
             networkTask = nil
             moveTask?.cancel()
             moveTask = nil
+            busyTask?.cancel()
+            busyTask = nil
             policy.reset()
             result = nil
             updatedAt = nil
@@ -416,6 +434,31 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         guard lookupsOn, networkGranted, policy.mayFetch(now: Date()) else { return }
         Task { @MainActor [weak self] in
             _ = try? await self?.fetch()
+        }
+    }
+
+    /// Whether Try Again can ask now. Not while a request runs or dotquad.app said to wait.
+    var canRetry: Bool { !isLoading && networkGranted && policy.mayRetry(now: Date()) }
+
+    /// The Try Again button.
+    func retry() {
+        guard lookupsOn, canRetry else { return }
+        Task { @MainActor [weak self] in
+            _ = try? await self?.fetch()
+        }
+    }
+
+    /// dotquad.app said to wait: ask again when it's over, if someone is
+    /// looking, a little spread out so Macs told the same time don't all
+    /// ask together.
+    private func retryWhenAllowed(after wait: TimeInterval) {
+        busyTask?.cancel()
+        busyTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait + Double.random(in: 1...10)))
+            guard !Task.isCancelled, let self else { return }
+            // Redraws, so Try Again works even when nothing is asked.
+            self.objectWillChange.send()
+            if self.visibleViews > 0 { self.refreshIfAllowed() }
         }
     }
 
@@ -465,6 +508,9 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         } catch let error as LiteError {
             if case .rateLimited(let wait) = error {
                 policy.didRateLimit(retryAfter: wait, now: Date())
+                retryWhenAllowed(after: wait)
+            } else {
+                policy.didFail()
             }
             lastError = error
             if case .rateLimited = error {} else { checkInternetSoon() }
@@ -635,6 +681,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
         copy(speed.copyText)
     }
 
+    @discardableResult
     private func copy(_ text: String?) -> Bool {
         guard let text, let host, copyGranted else { return false }
         let copied = host.workspace.copyToPasteboard(text)
@@ -667,7 +714,7 @@ public final class DotquadLiteDroplet: NSObject, ObservableObject, Droplet, HUDP
     var staleNote: String? {
         guard let updatedAt else { return nil }
         guard lastError != nil else { return nil }
-        return LiteText.updated(since: updatedAt)
+        return LiteText.stale(since: updatedAt)
     }
 }
 

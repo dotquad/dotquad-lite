@@ -21,6 +21,13 @@ enum LiteColor {
         badge == nil ? signal : flag
     }
 
+    /// The two colours as small text on a light tint of themselves, where the
+    /// plain ones fall under 4.5:1 on a light panel. The same in dark.
+    static let signalText = dynamic(light: 0x115E59, dark: 0x2DD4BF)
+    static let flagText = dynamic(light: 0x92400E, dark: 0xF59E0B)
+    /// "Checking": no status yet, so neither colour.
+    static let unknown = dynamic(light: 0x475569, dark: 0xA0AEC0)
+
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -67,10 +74,12 @@ struct StatusChip: View {
     var size: CGFloat = 11
 
     var body: some View {
-        let tint = LiteColor.badge(LiteText.badge(me, tunnel: tunnel))
+        let badge = LiteText.badge(me, tunnel: tunnel)
+        let checking = badge == nil && me.vpn == nil
+        let tint = checking ? LiteColor.unknown : LiteColor.badge(badge)
         Text(LiteText.chip(me, tunnel: tunnel))
             .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(tint)
+            .foregroundStyle(checking ? tint : badge == nil ? LiteColor.signalText : LiteColor.flagText)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, size * 0.6)
@@ -195,7 +204,7 @@ struct DotMap: View {
 }
 
 /// The map's pin: a solid dot in a soft halo. The halo pulses three times
-/// when it appears or the place changes, then rests.
+/// when the place changes, then rests. Opening the shelf isn't a change.
 private struct Pin: View {
     let tint: Color
     let animates: Bool
@@ -218,7 +227,6 @@ private struct Pin: View {
                 .overlay(Circle().strokeBorder(.white.opacity(0.85), lineWidth: 1))
         }
         .frame(width: 18, height: 18)
-        .onAppear { if animates { shown += 1 } }
         .onChange(of: place) { if animates { shown += 1 } }
         .accessibilityHidden(true)
     }
