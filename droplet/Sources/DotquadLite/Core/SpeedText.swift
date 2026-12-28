@@ -157,7 +157,7 @@ public enum SpeedFinding: Equatable, Sendable {
         case .uploadRefused: return "Upload wasn't measured"
         case .bufferbloat(let added): return "Slows a lot when busy: +\(SpeedText.ms(added)) ms"
         case .wifiLimit(let rate): return "Wi-Fi is likely the limit (\(SpeedText.speedLine(rate, unit: unit)) link)"
-        case .weakSignal(let rssi): return "Weak Wi-Fi signal (\(SpeedText.dBm(rssi)))"
+        case .weakSignal: return "Weak Wi-Fi signal"
         case .vpn: return "Measured through your VPN"
         case .verdict(let grade, _): return SpeedText.verdictTitle(grade)
         }
@@ -174,9 +174,9 @@ public enum SpeedFinding: Equatable, Sendable {
         case .bufferbloat(let added):
             return SpeedText.verdictText(.poor, added: added)
         case .wifiLimit(let rate):
-            return "This Mac's Wi-Fi link runs at \(SpeedText.speedLine(rate, unit: unit)), and Wi-Fi delivers about half to two thirds of that. Move closer to the router, or use Ethernet, to see what your line can do."
+            return "Your internet may be faster than this. Move closer to the router, or plug in with Ethernet, and test again. The Wi-Fi link runs at \(SpeedText.speedLine(rate, unit: unit)), and Wi-Fi delivers about half to two thirds of that."
         case .weakSignal(let rssi):
-            return "The Wi-Fi signal is \(SpeedText.dBm(rssi)). Below about -70 dBm, Wi-Fi slows down and drops more. Move closer to the router, or away from walls and metal."
+            return "Wi-Fi is slower and drops more often here. Move closer to the router, or away from walls and metal. The signal is \(SpeedText.dBm(rssi)); below about \u{2212}70 dBm is weak."
         case .vpn:
             return "Your Mac sends its traffic through a VPN, so this is the speed through the VPN. Turn it off and test again to compare."
         case .verdict(let grade, let added):
@@ -209,15 +209,10 @@ public enum SpeedText {
         return "\(s.value) \(s.unit)"
     }
 
-    /// How long ago a test ran: "Just now", "12 min ago", "3 h ago", "2 days ago".
+    /// How long ago a test ran: "Just now", "12 min ago", "3 hr ago", "2 days ago".
     public static func age(of date: Date, now: Date = Date()) -> String {
-        let minutes = Int(now.timeIntervalSince(date) / 60)
-        if minutes < 1 { return "Just now" }
-        if minutes < 60 { return "\(minutes) min ago" }
-        let hours = minutes / 60
-        if hours < 24 { return "\(hours) h ago" }
-        let days = hours / 24
-        return days == 1 ? "1 day ago" : "\(days) days ago"
+        let ago = LiteText.ago(date, now: now)
+        return ago == "just now" ? "Just now" : ago
     }
 
     /// Where the result goes, said once beside it.
@@ -258,12 +253,13 @@ public enum SpeedText {
     }
 
     public static func verdictText(_ grade: SpeedGrade, added: Double) -> String {
-        let rose = "Latency rose \(ms(added)) ms while the line was full."
+        // What it means and one step first; the measurement and its name after.
+        let rose = "Latency rose \(ms(added)) ms while the line was full"
         switch grade {
-        case .good: return rose + " Calls and games won't notice."
-        case .fair: return rose + " Video calls may stutter while someone else uploads or downloads."
+        case .good: return "Calls and games stay smooth while someone is downloading. \(rose)."
+        case .fair: return "Video calls may stutter while someone else uploads or downloads. \(rose)."
         case .poor:
-            return rose + " That's bufferbloat: calls and games lag whenever the line is in use. Turning on SQM (smart queue management) in your router usually fixes it."
+            return "Calls and games may freeze while someone is downloading. In your router's settings, look for Smart Queue, SQM or QoS and turn it on. \(rose) (bufferbloat)."
         }
     }
 
@@ -275,6 +271,12 @@ public enum SpeedText {
             ? "This network is metered: up to \(bytes(caps.total)). The result stays on this Mac."
             : "About 20 seconds, up to \(bytes(caps.total)). The result stays on this Mac."
     }
+
+    /// What each number means, as the rows' help.
+    public static let latencyHelp = "How long data takes to get there and back while the line is quiet. Lower is better: the median of 20 round trips."
+    public static let jitterHelp = "How much latency varies from one round trip to the next. High jitter makes calls choppy."
+    public static let underLoadHelp = "How much latency rises while the line is full. Under 30 ms is good, over 100 ms is poor."
+    public static let wifiHelp = "The speed of the link between this Mac and the router, read from the Mac. Wi-Fi delivers about half to two thirds of it."
 
     /// The step under the live number.
     public static func step(_ phase: SpeedPhase?) -> String {
@@ -302,15 +304,15 @@ public enum SpeedText {
         let rtt = "\(ms(rttMs)) ms"
         let light = Double(km) / kmPerMs
         if light > rttMs * 1.1 && light >= 2 {
-            return "Your \(rtt) latency is quicker than light could cover that distance, so your IP probably appears far from where you are. That's common on VPNs."
+            return "That's too far for a latency of \(rtt), so your IP probably appears far from where you are. That's common on VPNs."
         }
         if light < 1 {
-            return "At that distance light needs under 1 ms there and back, so your \(rtt) latency is almost all your own connection and network."
+            return "It's close, so your \(rtt) latency comes from your own connection and network."
         }
         let lightMs = Int(light.rounded())
         return light / rttMs >= 0.5
-            ? "Light needs about \(lightMs) ms to go there and back, so distance explains most of your \(rtt) latency."
-            : "Light needs about \(lightMs) ms to go there and back, so most of your \(rtt) latency is your own connection and network."
+            ? "The distance explains most of your \(rtt) latency."
+            : "The distance explains about \(lightMs) ms of your \(rtt) latency. The rest is your own connection and network."
     }
 
     /// A plain-text copy of the result, as the website's Copy as text.

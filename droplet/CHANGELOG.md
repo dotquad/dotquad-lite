@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+- Turning lookups on: the notice and Turn On button now fit on every Mac, and Settings shows what lookups send beside the switch.
+- Try Again after a lookup that failed, and a shorter wait before the next try. An old answer says "Couldn't refresh" with its age.
+- Alerts copy the address they show. Copy is gone when there's no address, and a network that wants you to sign in gets an Open Sign-In Page button.
+- Speed test results say what it means and what to do first, with the numbers after.
+- A VPN is amber everywhere: the live activity and the "VPN is on" alert were teal.
+- In Look Up, the highlighted button does what Return does. DNS Records is its own button.
+- Long IPv6 addresses use two lines, short labels no longer end in "…", and Settings starts with My IP and has shorter notes.
 - Steadier speed test results, measured the same way as the updated speed test on dotquad.app. Downloads run 6 transfers at once instead of 4. The result is the speed the line held for most of the test, so one slow transfer near the end no longer pulls it down. Uploads no longer read up to twice the real speed when macOS sends them one after another. The live reading no longer jumps high on the first small files.
 
 ## [1.3.0] - 2026-12-05

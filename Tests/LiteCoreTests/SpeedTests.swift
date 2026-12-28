@@ -237,7 +237,8 @@ private func result(down: Double, up: Double = 20, rtt: Double = 12, added: Doub
         let context = SpeedContext(wifi: WiFiLink(rateMbps: 866, rssi: -74))
         let finding = SpeedFinding.best(result(down: 100), context: context)
         #expect(finding == .weakSignal(rssi: -74))
-        #expect(finding?.short == "Weak Wi-Fi signal (\u{2212}74 dBm)")
+        #expect(finding?.short == "Weak Wi-Fi signal")
+        #expect(finding?.detail.contains("\u{2212}74 dBm") == true)
     }
 
     @Test func aVPNIsNamedWhenNothingIsWrong() {
@@ -313,7 +314,7 @@ private func result(down: Double, up: Double = 20, rtt: Double = 12, added: Doub
         let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
         #expect(SpeedText.age(of: now.addingTimeInterval(-20), now: now) == "Just now")
         #expect(SpeedText.age(of: now.addingTimeInterval(-12 * 60), now: now) == "12 min ago")
-        #expect(SpeedText.age(of: now.addingTimeInterval(-3 * 3600), now: now) == "3 h ago")
+        #expect(SpeedText.age(of: now.addingTimeInterval(-3 * 3600), now: now) == "3 hr ago")
         #expect(SpeedText.age(of: now.addingTimeInterval(-26 * 3600), now: now) == "1 day ago")
         #expect(SpeedText.age(of: now.addingTimeInterval(-50 * 3600), now: now) == "2 days ago")
     }
@@ -338,8 +339,8 @@ private func result(down: Double, up: Double = 20, rtt: Double = 12, added: Doub
 
     @Test func theDistanceNoteCatchesAnAddressFarAway() {
         // 6,000 km is 60 ms of light there and back: a 12 ms latency can't be from there.
-        #expect(SpeedText.distanceNote(km: 6000, rttMs: 12)?.contains("quicker than light") == true)
-        #expect(SpeedText.distanceNote(km: 40, rttMs: 12)?.contains("under 1 ms") == true)
+        #expect(SpeedText.distanceNote(km: 6000, rttMs: 12)?.contains("too far") == true)
+        #expect(SpeedText.distanceNote(km: 40, rttMs: 12)?.contains("It's close") == true)
         #expect(SpeedText.distanceNote(km: 900, rttMs: 12)?.contains("distance explains most") == true)
         #expect(SpeedText.distanceNote(km: nil, rttMs: 12) == nil)
     }

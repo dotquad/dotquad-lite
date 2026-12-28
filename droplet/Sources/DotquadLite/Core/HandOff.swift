@@ -39,6 +39,11 @@ public enum HandOff {
         return url("/dns/", [URLQueryItem(name: "q", value: domain)])
     }
 
+    /// The DNS lookup, for a domain.
+    public static func dns(_ input: String) -> URL? {
+        domain(input).map { url("/dns/", [URLQueryItem(name: "q", value: $0)]) }
+    }
+
     /// The domain report card: `/check/{domain}`.
     public static func grade(_ input: String) -> URL? {
         guard let domain = domain(input) else { return nil }

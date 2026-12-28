@@ -144,7 +144,7 @@ private let sample = LiteMe(
         let hosting = LiteMe(ip: "x", city: nil, country: nil, asn: 16276, owner: nil, vpn: false, hosting: true)
         #expect(LiteText.network(hosting) == "AS16276")
         #expect(LiteText.badge(hosting) == .hosting)
-        #expect(LiteText.vpnStatus(hosting) == "No VPN")
+        #expect(LiteText.vpnStatus(hosting) == "Hosting address")
         let relay = LiteMe(ip: "x", city: nil, country: nil, asn: 36183, owner: nil, vpn: false, hosting: true,
                            relay: "iCloud Private Relay")
         #expect(LiteText.badge(relay) == .relay && LiteText.chip(relay) == "Relay")
@@ -153,10 +153,10 @@ private let sample = LiteMe(
     }
 
     @Test func updatedAgo() {
-        #expect(LiteText.updated(since: now, now: now.addingTimeInterval(30)) == "Updated just now")
-        #expect(LiteText.updated(since: now, now: now.addingTimeInterval(12 * 60)) == "Updated 12 min ago")
-        #expect(LiteText.updated(since: now, now: now.addingTimeInterval(3 * 3600)) == "Updated 3 hr ago")
-        #expect(LiteText.updated(since: now, now: now.addingTimeInterval(26 * 3600)) == "Updated 1 day ago")
+        #expect(LiteText.stale(since: now, now: now.addingTimeInterval(30)) == "Couldn't refresh · just now")
+        #expect(LiteText.stale(since: now, now: now.addingTimeInterval(12 * 60)) == "Couldn't refresh · 12 min ago")
+        #expect(LiteText.stale(since: now, now: now.addingTimeInterval(3 * 3600)) == "Couldn't refresh · 3 hr ago")
+        #expect(LiteText.stale(since: now, now: now.addingTimeInterval(26 * 3600)) == "Couldn't refresh · 1 day ago")
     }
 
     @Test func rateLimitMessageRoundsUp() {
@@ -164,7 +164,64 @@ private let sample = LiteMe(
     }
 }
 
+@Suite struct Retrying {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func aFailureWaitsAMinuteAndTryAgainDoesNot() {
+        var policy = RefreshPolicy()
+        policy.didAttempt(at: now)
+        policy.didFail()
+        #expect(!policy.mayFetch(now: now.addingTimeInterval(59)))
+        #expect(policy.mayFetch(now: now.addingTimeInterval(60)))
+        #expect(policy.mayRetry(now: now.addingTimeInterval(1)))
+        // A new attempt starts over.
+        policy.didAttempt(at: now)
+        #expect(!policy.mayFetch(now: now.addingTimeInterval(60)))
+    }
+
+    @Test func aRateLimitHoldsTryAgainToo() {
+        var policy = RefreshPolicy()
+        policy.didAttempt(at: now)
+        policy.didRateLimit(retryAfter: 90, now: now)
+        #expect(!policy.mayRetry(now: now.addingTimeInterval(89)))
+        #expect(policy.mayRetry(now: now.addingTimeInterval(91)))
+        #expect(policy.mayFetch(now: now.addingTimeInterval(91)))
+    }
+}
+
+@Suite struct AlertAddresses {
+    private func me(_ ip: String, vpn: Bool) -> LiteMe {
+        LiteMe(ip: ip, city: nil, country: nil, asn: nil, owner: nil, vpn: vpn, hosting: false)
+    }
+
+    @Test func alertsCarryTheAddressTheyShow() {
+        let old = me("198.51.100.1", vpn: false), new = me("203.0.113.7", vpn: true)
+        #expect(IPChange.publicAlert(old: old, new: new)?.address == "203.0.113.7")
+        // The Mac's own tunnel says it first, with no address yet.
+        let early = IPAlert.vpnOn("Internet traffic goes through a VPN now.")
+        #expect(early.address == nil)
+        #expect(IPChange.withPublic(early, before: old, after: new).address == "203.0.113.7")
+        #expect(IPChange.test.address == nil && IPChange.test.kind == .test)
+    }
+
+    @Test func amberMeansVPN() {
+        #expect(IPAlert.vpnOn("").isAmber)
+        #expect(!IPAlert.vpnOff("").isAmber)
+        #expect(IPChange.internetAlert(old: .online, new: .noInternet, network: nil, outFor: nil)?.isAmber == true)
+    }
+
+    @Test func signInHasAPageToOpen() {
+        #expect(IPChange.internetAlert(old: .online, new: .signIn, network: nil, outFor: nil)?.signInPage != nil)
+        #expect(IPChange.internetAlert(old: .online, new: .noInternet, network: nil, outFor: nil)?.signInPage == nil)
+    }
+}
+
 @Suite struct HandOffLinks {
+    @Test func dnsIsForDomainsOnly() {
+        #expect(HandOff.dns("example.com")?.absoluteString == "https://dotquad.app/dns/?q=example.com&from=lite")
+        #expect(HandOff.dns("1.1.1.1") == nil)
+    }
+
     @Test func ipLookup() {
         #expect(HandOff.ipLookup("203.0.113.7")?.absoluteString == "https://dotquad.app/?ip=203.0.113.7&from=lite")
         #expect(HandOff.ipLookup("2001:db8::1")?.absoluteString == "https://dotquad.app/?ip=2001:db8::1&from=lite")

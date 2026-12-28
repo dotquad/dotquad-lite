@@ -21,6 +21,8 @@ public struct IPAlert: Equatable, Sendable {
         case internet = "internet"
         /// A speed test that finished while its widget was closed.
         case speed = "speed-test"
+        /// The test button in Settings: nothing to copy or open.
+        case test = "test"
     }
 
     public let kind: Kind
@@ -31,24 +33,36 @@ public struct IPAlert: Equatable, Sendable {
     /// A few words for the HUD's strip, where there's room for little else:
     /// "VPN on", "New IP".
     public let short: String
-    /// Whether it's a warning: the VPN went off. Drawn in Flag amber.
+    /// Whether it's a warning, such as the VPN going off or no internet.
     public let isWarning: Bool
+    /// The address the alert is about, for Copy. Nil when it names none, as
+    /// a VPN alert does before dotquad.app has answered: then there's no Copy.
+    public let address: String?
+    /// A network's sign-in page, when the alert asks the user to sign in.
+    public let signInPage: URL?
+    /// Drawn in Flag amber. The colour is the status, as on the chip and the
+    /// map's pin: a VPN is amber and no VPN is teal. Other alerts are amber
+    /// when they warn.
+    public var isAmber: Bool { kind == .vpn ? !isWarning : isWarning }
 
-    public init(kind: Kind, title: String, body: String, symbol: String, short: String, isWarning: Bool = false) {
+    public init(kind: Kind, title: String, body: String, symbol: String, short: String, isWarning: Bool = false,
+                address: String? = nil, signInPage: URL? = nil) {
         self.kind = kind
         self.title = title
         self.body = body
         self.symbol = symbol
         self.short = short
         self.isWarning = isWarning
+        self.address = address
+        self.signInPage = signInPage
     }
 
-    static func vpnOn(_ body: String) -> IPAlert {
-        IPAlert(kind: .vpn, title: "VPN is on", body: body, symbol: "lock.shield", short: "VPN on")
+    static func vpnOn(_ body: String, address: String? = nil) -> IPAlert {
+        IPAlert(kind: .vpn, title: "VPN is on", body: body, symbol: "lock.shield", short: "VPN on", address: address)
     }
 
-    static func vpnOff(_ body: String) -> IPAlert {
-        IPAlert(kind: .vpn, title: "VPN is off", body: body, symbol: "lock.open", short: "VPN off", isWarning: true)
+    static func vpnOff(_ body: String, address: String? = nil) -> IPAlert {
+        IPAlert(kind: .vpn, title: "VPN is off", body: body, symbol: "lock.open", short: "VPN off", isWarning: true, address: address)
     }
 }
 
@@ -73,10 +87,10 @@ public enum IPChange {
         let body = details.isEmpty ? move : "\(move)\n\(details)"
 
         // A relay such as Cloudflare WARP counts: websites see its address, not this Mac's.
-        if vpnChanges, !vpnAnnounced, old.hidesAddress, new.vpn == false, new.relay == nil { return .vpnOff(body) }
-        if vpnChanges, !vpnAnnounced, !old.hidesAddress, new.hidesAddress { return .vpnOn(body) }
+        if vpnChanges, !vpnAnnounced, old.hidesAddress, new.vpn == false, new.relay == nil { return .vpnOff(body, address: new.ip) }
+        if vpnChanges, !vpnAnnounced, !old.hidesAddress, new.hidesAddress { return .vpnOn(body, address: new.ip) }
         guard ipChanges, old.ip != new.ip else { return nil }
-        return IPAlert(kind: .publicIP, title: "Public IP changed", body: body, symbol: "network", short: "New IP")
+        return IPAlert(kind: .publicIP, title: "Public IP changed", body: body, symbol: "network", short: "New IP", address: new.ip)
     }
 
     /// The alert for the Mac starting or stopping sending internet traffic
@@ -120,7 +134,8 @@ public enum IPChange {
             body: details.isEmpty ? line : "\(line)\n\(details)",
             symbol: alert.symbol,
             short: alert.short,
-            isWarning: alert.isWarning
+            isWarning: alert.isWarning,
+            address: after.ip
         )
     }
 
@@ -138,13 +153,14 @@ public enum IPChange {
             title: "Local IP changed",
             body: "\(before) → \(after)\n\(place)" + (new.router.map { " · router \($0)" } ?? ""),
             symbol: new.symbol,
-            short: "New local IP"
+            short: "New local IP",
+            address: after
         )
     }
 
     /// What the test button shows, so the user can see alerts work.
     public static let test = IPAlert(
-        kind: .publicIP,
+        kind: .test,
         title: "Dotquad Lite alerts work",
         body: "This is how a change of IP or VPN shows.",
         symbol: "checkmark.circle",

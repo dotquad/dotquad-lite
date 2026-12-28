@@ -83,16 +83,17 @@ struct LookUpWidget: View {
     private var isSplit: Bool { layout?.isSplit ?? false }
     private var trimmed: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var best: URL? { HandOff.best(trimmed) }
-    private var lookupURL: URL? { HandOff.lookup(trimmed) }
+    private var dnsURL: URL? { HandOff.dns(trimmed) }
     private var gradeURL: URL? { HandOff.grade(trimmed) }
     private var linkURL: URL? { HandOff.linkCheck(trimmed) }
 
     var body: some View {
         ShelfWidgetScaffold("Look Up", systemImage: "magnifyingglass") {
             if !isSplit {
-                Button("Network Checkup", systemImage: "stethoscope") { droplet.open(HandOff.checkup) }
+                // Words only: with icons the two don't fit beside a notch.
+                Button("Checkup") { droplet.open(HandOff.checkup) }
                     .help("Run a network checkup on dotquad.app")
-                Button("VPN Test", systemImage: "lock.shield") { droplet.open(HandOff.vpnTest) }
+                Button("VPN Test") { droplet.open(HandOff.vpnTest) }
                     .help("Test your VPN for leaks on dotquad.app")
             }
         } content: {
@@ -130,8 +131,10 @@ struct LookUpWidget: View {
 
     private func toolRow(labelled: Bool) -> some View {
         HStack(spacing: DroppySpacing.sm) {
-            tool("Look Up", "magnifyingglass", lookupURL, labelled: labelled)
+            // The highlighted button always does what Return does.
+            tool("Look Up", "magnifyingglass", best, labelled: labelled)
                 .buttonStyle(DroppyWashButtonStyle(tone: .accent(LiteColor.signal), size: 28))
+            tool("DNS Records", "server.rack", dnsURL, labelled: labelled)
             tool("Grade Domain", "checkmark.seal", gradeURL, labelled: labelled)
             tool("Check Link", "link", linkURL, labelled: labelled)
             Spacer(minLength: 0)

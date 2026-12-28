@@ -40,7 +40,8 @@ private struct MyIPTileContent: View {
             Divider().opacity(0.5)
             localSection
             HStack(spacing: DroppySpacing.sm) {
-                Button("Open on dotquad.app") { droplet.openOnWebsite() }
+                Button("Website") { droplet.openOnWebsite() }
+                    .help("Open on dotquad.app")
                 Button("Look Up…") { droplet.openLookUp() }
                     .help("Look up an IP, domain or link on dotquad.app")
                 Button("Speed Test…") { droplet.showSpeedTest() }
@@ -99,7 +100,13 @@ private struct MyIPTileContent: View {
                 .font(.system(size: 12))
                 .foregroundStyle(AdaptiveColors.secondaryTextAuto)
                 .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if droplet.lastError != nil {
+                Button("Try Again") { droplet.retry() }
+                    .buttonStyle(DroppyQuietButtonStyle(size: .small))
+                    .disabled(!droplet.canRetry)
+            }
         }
     }
 

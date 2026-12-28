@@ -114,10 +114,10 @@ public enum LiteText {
     }
 
     public static let lookUpNote =
-        "Add the Look Up widget to Droppy's shelf: type an IP, a domain or a link, and it opens the right tool on dotquad.app. It also has the network checkup and the VPN test. Press ⌃⌥D from anywhere to open it, or set your own shortcut."
+        "Add the Look Up widget to Droppy's shelf, then type an IP, a domain or a link to open the right tool on dotquad.app. ⌃⌥D opens it from anywhere."
 
     public static let speedNote =
-        "Add the Speed Test widget to Droppy's shelf and press Start Test. In about 20 seconds it measures download, upload, latency and jitter to Cloudflare's nearest location at speed.dotquad.app, and how much latency rises while the line is busy. The result is worked out on this Mac and never sent: dotquad.app only counts that a test ran. Some speed tests keep each result with your IP address, or publish it. On Wi-Fi it reads this Mac's link rate and signal to say when Wi-Fi is the limit; that stays on this Mac too. A fast line moves up to 1.3 GB, a metered one up to 520 MB. Results stay in memory until Droppy quits. Set a shortcut to run a test from anywhere."
+        "Add the Speed Test widget to Droppy's shelf and press Start Test. A test takes about 20 seconds and moves up to 1.3 GB, or 520 MB on a metered network. You can run 20 a day. The result is worked out on this Mac and never sent."
 
     public static let speedUnitNote =
         "Internet plans are sold in Mbit/s. Browsers and Finder show downloads in MB/s. 8 Mbit/s is 1 MB/s. AI apps always get Mbit/s."
@@ -166,7 +166,7 @@ public enum LiteText {
     }
 
     public static let privacyNote =
-        "Dotquad Lite asks dotquad.app only while the widget or tile is on screen, after a network change when public IP or VPN alerts are on, or when an AI app you allowed in Droppy asks. Your local IP, router and DNS servers are read from this Mac and never sent. With a No internet switch on, it asks captive.apple.com, the page macOS uses, whether the internet works; that sends nothing about you. A speed test runs only when you start one, between this Mac and speed.dotquad.app, with one request to dotquad.app first to count it; the result is worked out on this Mac and never sent. Nothing about you is stored, on this Mac or on the server, beyond a count of requests."
+        "With lookups on, dotquad.app sees your public IP when you open the widget or tile, after a network change if those alerts are on, or when an AI app you allowed asks. Your local IP, router, DNS servers and speed test results never leave this Mac. Nothing about you is stored, only a count of requests."
 
     /// "Netherlands" for "NL", in the Mac's language. Falls back to the code.
     public static func countryName(_ code: String?, locale: Locale = .current) -> String? {
@@ -256,11 +256,12 @@ public enum LiteText {
         return nil
     }
 
-    /// "VPN", "Relay: Cloudflare WARP", "No VPN", or "VPN status unknown"
-    /// while the API's lists load.
+    /// "VPN", "Relay: Cloudflare WARP", "Hosting address", "No VPN", or "VPN
+    /// status unknown" while the API's lists load.
     public static func vpnStatus(_ me: LiteMe, tunnel: Bool = false) -> String {
         if me.vpn != true, let relay = me.relay { return "Relay: \(relay)" }
         if tunnel { return "VPN" }
+        if me.vpn != true, me.hosting == true { return "Hosting address" }
         switch me.vpn {
         case true?: return "VPN"
         case false?: return "No VPN"
@@ -268,15 +269,19 @@ public enum LiteText {
         }
     }
 
-    /// "Updated just now", "Updated 12 min ago", "Updated 3 hr ago".
-    public static func updated(since date: Date, now: Date = Date()) -> String {
-        let seconds = max(0, now.timeIntervalSince(date))
-        let minutes = Int(seconds / 60)
-        if minutes < 1 { return "Updated just now" }
-        if minutes < 60 { return "Updated \(minutes) min ago" }
+    /// "Couldn't refresh · 12 min ago": the answer on screen is that old.
+    public static func stale(since date: Date, now: Date = Date()) -> String {
+        "Couldn't refresh · \(ago(date, now: now))"
+    }
+
+    /// "just now", "12 min ago", "3 hr ago", "2 days ago".
+    public static func ago(_ date: Date, now: Date = Date()) -> String {
+        let minutes = Int(max(0, now.timeIntervalSince(date)) / 60)
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(minutes) min ago" }
         let hours = minutes / 60
-        if hours < 24 { return "Updated \(hours) hr ago" }
+        if hours < 24 { return "\(hours) hr ago" }
         let days = hours / 24
-        return "Updated \(days) day\(days == 1 ? "" : "s") ago"
+        return "\(days) day\(days == 1 ? "" : "s") ago"
     }
 }

@@ -25,11 +25,21 @@ public enum LiteError: Error, Equatable, Sendable {
             let minutes = max(1, Int((wait / 60).rounded(.up)))
             return "dotquad.app is busy. Dotquad Lite tries again in \(minutes) min."
         case .unavailable:
-            return "dotquad.app didn't answer. Try again in a minute."
+            return "dotquad.app didn't answer."
         case .offline:
-            return "No connection. Dotquad Lite tries again when the network changes."
+            return "No connection. Check your Wi-Fi or cable, then try again."
         case .badResponse:
-            return "dotquad.app sent an answer Dotquad Lite can't read."
+            return "Dotquad Lite couldn't read the answer. Try again, or update Dotquad Lite in Droppy."
+        }
+    }
+
+    /// A few words, for a narrow widget. The full message is its help.
+    public var short: String {
+        switch self {
+        case .rateLimited: return "dotquad.app is busy"
+        case .unavailable: return "dotquad.app didn't answer"
+        case .offline: return "No connection"
+        case .badResponse: return "Couldn't read the answer"
         }
     }
 }

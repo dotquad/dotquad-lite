@@ -158,13 +158,17 @@ private struct MyIPWidget: View {
             publicColumn
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
-            DotMap(
-                me: shownResult,
-                ink: layout?.foreground ?? AdaptiveColors.notchSurfacePrimaryText,
-                inkOpacity: shownResult == nil ? 0.14 : 0.26,
-                tunnel: droplet.tunnelOn
-            )
-            .frame(width: mapHeight * CGFloat(WorldDots.columns) / CGFloat(WorldDots.rows.count), height: mapHeight)
+            // Until lookups are on the map has nothing to show, and the
+            // notice and its button need the room.
+            if droplet.lookupsOn {
+                DotMap(
+                    me: shownResult,
+                    ink: layout?.foreground ?? AdaptiveColors.notchSurfacePrimaryText,
+                    inkOpacity: shownResult == nil ? 0.14 : 0.26,
+                    tunnel: droplet.tunnelOn
+                )
+                .frame(width: mapHeight * CGFloat(WorldDots.columns) / CGFloat(WorldDots.rows.count), height: mapHeight)
+            }
             Rectangle()
                 .fill(AdaptiveColors.notchSurfaceTertiaryText.opacity(0.35))
                 .frame(width: 1)
@@ -184,7 +188,7 @@ private struct MyIPWidget: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Turn On") { droplet.setLookupsOn(true) }
-                    .buttonStyle(DroppyWashButtonStyle(tone: .accent(LiteColor.signal)))
+                    .buttonStyle(DroppyWashButtonStyle(tone: .accent(LiteColor.signal), size: 28))
             }
         } else {
             publicText
@@ -204,6 +208,7 @@ private struct MyIPWidget: View {
                         ViewThatFits(in: .horizontal) {
                             placeText([flag, place])
                             placeText([flag, LiteText.shortPlace(me)])
+                            Text(LiteText.shortPlace(me) ?? "").droppyWidgetText(.secondary).lineLimit(1)
                         }
                         .help("\(place). \(LiteText.locationTooltip)")
                     }
@@ -217,7 +222,12 @@ private struct MyIPWidget: View {
                 }
             }
         } else if let error = droplet.lastError {
-            caption(error.message)
+            VStack(alignment: .leading, spacing: DroppySpacing.sm) {
+                caption(error.message)
+                Button("Try Again", systemImage: "arrow.clockwise") { droplet.retry() }
+                    .buttonStyle(DroppyWashButtonStyle(tone: .neutral, size: 28))
+                    .disabled(!droplet.canRetry)
+            }
         } else {
             caption("Looking up your IP…")
         }
@@ -244,7 +254,9 @@ private struct MyIPWidget: View {
                 HStack(spacing: DroppySpacing.xsm) {
                     ShelfWidgetValueRow(local.kind ?? local.interface, value: local.address ?? "No address", systemImage: local.symbol)
                         .help(local.interfaceLabel)
-                    CopyButton(droplet: droplet, target: .localIP, diameter: 18)
+                    CopyButton(droplet: droplet, target: .localIP, diameter: 20)
+                        // Taller than the row: keep the three rows even.
+                        .padding(.vertical, -3)
                 }
                 ShelfWidgetValueRow("Router", value: local.router ?? "None", systemImage: "wifi.router")
                 ShelfWidgetValueRow("DNS", value: LiteText.dnsSummary(local.dns) ?? "None", systemImage: "point.3.connected.trianglepath.dotted")
@@ -318,9 +330,10 @@ private struct MyIPWidget: View {
                     .lineLimit(1)
             } else if let address = droplet.localNetwork?.address {
                 IPFigure(text: address, size: metrics.figureTextSize)
-                Text(droplet.lookupsOn ? "Local · \(droplet.lastError?.message ?? "looking up public IP…")" : "Local IP · public IP is off")
+                Text(droplet.lookupsOn ? "Local IP · \(droplet.lastError?.short ?? "looking up public IP…")" : "Local IP · public IP is off")
                     .droppyWidgetText(.caption)
                     .lineLimit(1)
+                    .help(droplet.lookupsOn ? droplet.lastError?.message ?? "" : "")
             } else {
                 Text("Offline")
                     .droppyWidgetText(.title)
@@ -337,20 +350,24 @@ private struct MyIPWidget: View {
 }
 
 /// An address in the readout's type (rounded semibold, monospaced digits),
-/// shrinking further than the readout does so a long IPv6 address still fits.
+/// smaller and on two lines when a long IPv6 address needs them.
 private struct IPFigure: View {
     let text: String
     let size: CGFloat
     @Environment(\.dropletShelfWidgetTextColor) private var textColor
     @Environment(\.dropletWidgetLayout) private var layout
 
+    private var isLong: Bool { text.count > 21 }
+
     var body: some View {
         Text(verbatim: text)
-            .font(.system(size: size, weight: .semibold, design: .rounded))
+            .font(.system(size: isLong ? max(12, size * 0.6) : size, weight: .semibold, design: .rounded))
             .monospacedDigit()
             .foregroundStyle(textColor ?? layout?.foreground ?? AdaptiveColors.notchSurfacePrimaryText)
-            .lineLimit(1)
-            .minimumScaleFactor(text.contains(":") ? 0.35 : 0.6)
+            .lineLimit(isLong ? 2 : 1)
+            .minimumScaleFactor(isLong ? 0.8 : 0.6)
+            .fixedSize(horizontal: false, vertical: isLong)
+            .help(isLong ? text : "")
             .contentTransition(.numericText())
             .textSelection(.enabled)
     }
