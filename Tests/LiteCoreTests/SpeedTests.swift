@@ -73,18 +73,28 @@ private final class Seen {
 
 private let iad = SpeedServer(colo: "IAD", city: "Dulles", country: "US", latitude: 38.94, longitude: -77.46)
 
-/// A line with a fixed speed each way, a fake clock, and a round-trip time that rises under load.
+/// A line with a fixed speed each way, a fake clock, and a round-trip time that rises under
+/// load. Transfers in flight share the line evenly, as on a real one: the clock jumps to the
+/// next one to finish, and the others carry on with what's left.
 @MainActor
 private final class FakeLine: SpeedTransport {
     let down: Double, up: Double, idleMs: Double, loadedMs: Double
     var clock = 0.0
-    var busy = 0
-    /// Whether a transfer has started. Round trips after that are the
-    /// loaded ones: the engine only pings while a phase loads the line.
-    var loading = false
+    /// Faster than the line for the sizes up to this many bytes, as if they came in one burst.
+    var burstUpTo = 0
     var largestUpload = 0
     /// The Worker wants a pass this line doesn't have.
     var refusesUploads = false
+
+    private struct Job {
+        var left: Double
+        let bytes: Int
+        let start: Double
+        let line: Double
+        let done: CheckedContinuation<SpeedTransfer, Never>
+    }
+    private var jobs: [Job] = []
+    private var pumping = false
 
     init(down: Double, up: Double, idleMs: Double, loadedMs: Double) {
         self.down = down
@@ -94,27 +104,41 @@ private final class FakeLine: SpeedTransport {
     }
 
     var speedClock: SpeedClock {
-        SpeedClock(now: { [unowned self] in self.clock }, sleep: { _ in await Task.yield() })
+        SpeedClock(now: { [unowned self] in clock }, sleep: { _ in await Task.yield() })
+    }
+
+    private func pump() async {
+        guard !pumping else { return }
+        pumping = true
+        for _ in 0..<20 { await Task.yield() }  // Every stream about to start joins first.
+        while !jobs.isEmpty {
+            let perMs = jobs[0].line * 1000 / 8 / Double(jobs.count)  // bytes a ms for each
+            let dt = (jobs.map(\.left).min() ?? 0) / perMs
+            clock += dt
+            for i in jobs.indices { jobs[i].left -= perMs * dt }
+            let finished = jobs.filter { $0.left <= 1e-6 }
+            jobs.removeAll { $0.left <= 1e-6 }
+            for j in finished {
+                let ms = clock - j.start
+                j.done.resume(returning: SpeedTransfer(bytes: j.bytes, ms: ms, mbps: SpeedTest.mbps(bytes: j.bytes, ms: ms)))
+            }
+            for _ in 0..<20 { await Task.yield() }  // Streams that finished start their next transfer.
+        }
+        pumping = false
     }
 
     private func transfer(_ bytes: Int, _ line: Double) async -> SpeedTransfer {
-        loading = true
-        busy += 1
-        await Task.yield()
-        // Transfers in flight together share the line, as on a real one.
-        let share = Double(busy)
-        let ms = Double(bytes) * 8 / line / 1000
-        clock += ms
-        busy -= 1
-        return SpeedTransfer(bytes: bytes, ms: ms, mbps: line / share)
+        if bytes <= burstUpTo { return SpeedTransfer(bytes: bytes, ms: 1, mbps: line * 50) }
+        return await withCheckedContinuation { done in
+            jobs.append(Job(left: Double(bytes), bytes: bytes, start: clock, line: line, done: done))
+            Task { await pump() }
+        }
     }
 
     func location() async -> SpeedServer? { iad }
     func ping() async throws -> Double {
         await Task.yield()
-        // Not `busy`: transfers here finish in one yield, so a round trip
-        // could land between two of them and read idle mid-phase.
-        return loading ? loadedMs : idleMs
+        return jobs.isEmpty ? idleMs : loadedMs
     }
     func download(_ bytes: Int) async throws -> SpeedTransfer { await transfer(bytes, down) }
     func upload(_ bytes: Int, idleRttMs: Double) async throws -> SpeedTransfer {
@@ -124,7 +148,85 @@ private final class FakeLine: SpeedTransport {
     }
 }
 
+/// A line that serves transfers in flight one after another, at its full speed, as URLSession
+/// served parallel uploads over one HTTP/2 connection on December 21, 2026, and tells how the
+/// data moves, in pieces.
+@MainActor
+private final class OneAtATimeLine: SpeedTransport {
+    let down: Double, up: Double
+    var clock = 0.0
+    private var queue: [(bytes: Int, line: Double, asked: Double, moving: Moving, done: CheckedContinuation<SpeedTransfer, Never>)] = []
+    private var serving = false
+
+    init(down: Double, up: Double) {
+        self.down = down
+        self.up = up
+    }
+
+    var speedClock: SpeedClock {
+        SpeedClock(now: { [unowned self] in clock }, sleep: { _ in await Task.yield() })
+    }
+
+    private func serve() async {
+        guard !serving else { return }
+        serving = true
+        for _ in 0..<20 { await Task.yield() }
+        while !queue.isEmpty {
+            let job = queue.removeFirst()
+            let started = clock
+            let ms = Double(job.bytes) * 8 / job.line / 1000
+            var pieces: [SpeedSpan] = []
+            let count = max(1, Int(ms / 100))
+            for k in 0..<count {
+                let piece = SpeedSpan(start: started + ms * Double(k) / Double(count),
+                                      end: started + ms * Double(k + 1) / Double(count), bytes: job.bytes / count)
+                pieces.append(piece)
+                job.moving(piece)
+            }
+            clock += ms
+            // Its own rate covers the wait for the others too, as URLSession's does.
+            let wall = clock - job.asked
+            job.done.resume(returning: SpeedTransfer(bytes: job.bytes, ms: wall, mbps: SpeedTest.mbps(bytes: job.bytes, ms: wall), pieces: pieces))
+            for _ in 0..<20 { await Task.yield() }
+        }
+        serving = false
+    }
+
+    private func transfer(_ bytes: Int, _ line: Double, _ moving: @escaping Moving) async -> SpeedTransfer {
+        await withCheckedContinuation { done in
+            queue.append((bytes, line, clock, moving, done))
+            Task { await serve() }
+        }
+    }
+
+    func location() async -> SpeedServer? { iad }
+    func ping() async throws -> Double {
+        await Task.yield()
+        return 20
+    }
+    func download(_ bytes: Int) async throws -> SpeedTransfer { await transfer(bytes, down) { _ in } }
+    func upload(_ bytes: Int, idleRttMs: Double) async throws -> SpeedTransfer { await transfer(bytes, up) { _ in } }
+    func download(_ bytes: Int, moving: @escaping Moving) async throws -> SpeedTransfer { await transfer(bytes, down, moving) }
+    func upload(_ bytes: Int, idleRttMs: Double, moving: @escaping Moving) async throws -> SpeedTransfer {
+        await transfer(bytes, up, moving)
+    }
+}
+
 @Suite struct SpeedRuns {
+    @MainActor @Test func parallelTransfersServedOneAfterAnotherStillReadTheLinesSpeed() async throws {
+        // Spread evenly over each upload's own time, four 10 MB uploads finishing at 3, 6, 9 and 12
+        // seconds read about twice the line. The pieces say when the data really moved.
+        let line = OneAtATimeLine(down: 100, up: 26)
+        let seen = Seen()
+        let r = try await SpeedTest.run(line, clock: line.speedClock, onProgress: { p in
+            if let mbps = p.mbps, p.phase != .latency { seen.live[p.phase, default: []].append(mbps) }
+        })
+        #expect(abs(r.downloadMbps - 100) < 5)
+        #expect(abs((r.uploadMbps ?? 0) - 26) < 2)
+        #expect((seen.live[.upload]?.max() ?? 0) < 26 * 1.15)
+        #expect((seen.live[.download]?.max() ?? 0) < 100 * 1.15)
+    }
+
     @MainActor @Test func aFullRunMeasuresBothDirectionsAndGradesTheLineUnderLoad() async throws {
         let line = FakeLine(down: 100, up: 20, idleMs: 18, loadedMs: 160)
         let seen = Seen()
@@ -205,6 +307,51 @@ private final class FakeLine: SpeedTransport {
             })
         }
         await #expect(throws: CancellationError.self) { try await run.value }
+    }
+
+    @Test func slicesSpreadEachTransferOverTheTimeItsDataMoved() {
+        // 1 MB that moved at 8 Mbit/s took 1 s, so it began 1 s before it ended.
+        #expect(SpeedTest.span(of: SpeedTransfer(bytes: 1_000_000, ms: 1200, mbps: 8), begun: 0, end: 1200)
+            == SpeedSpan(start: 200, end: 1200, bytes: 1_000_000))
+        // Never before it was asked for.
+        #expect(SpeedTest.span(of: SpeedTransfer(bytes: 1_000_000, ms: 500, mbps: 8), begun: 300, end: 800).start == 300)
+        // Two streams side by side add up in each slice.
+        let two = [SpeedSpan(start: 0, end: 1000, bytes: 1_000_000), SpeedSpan(start: 0, end: 1000, bytes: 1_000_000)]
+        #expect(SpeedTest.sliceRates(two, from: 0, to: 1000) == [16, 16, 16, 16])
+    }
+
+    @Test func oneStalledTransferDoesntDragTheSpeedDown() {
+        // Four streams share a 100 Mbit/s line in 2-second transfers for 4 seconds. Then one
+        // transfer stalls for 8 seconds and the others wait for it, as a phase does at its end.
+        var spans: [SpeedSpan] = []
+        for _ in 0..<4 {
+            for t in stride(from: 0.0, to: 4000, by: 2000) { spans.append(SpeedSpan(start: t, end: t + 2000, bytes: 6_250_000)) }
+        }
+        spans.append(SpeedSpan(start: 4000, end: 12_000, bytes: 100_000))
+        let total = SpeedTest.mbps(bytes: spans.reduce(0) { $0 + $1.bytes }, ms: 12_000)
+        #expect(total < 40)
+        let rate = SpeedTest.steadyRate(spans, from: 0, to: 12_000) ?? 0
+        #expect(abs(rate - 100) < 5)
+    }
+
+    @MainActor @Test func smallFilesThatLandInOneBurstDontSetTheLiveSpeedOrThePeak() async throws {
+        let line = FakeLine(down: 100, up: 20, idleMs: 18, loadedMs: 20)
+        line.burstUpTo = 1_000_000
+        let seen = Seen()
+        let r = try await SpeedTest.run(line, clock: line.speedClock, onProgress: { p in
+            if let mbps = p.mbps, p.phase != .latency { seen.live[p.phase, default: []].append(mbps) }
+        })
+        let down = seen.live[.download] ?? [], up = seen.live[.upload] ?? []
+        #expect((down.max() ?? 0) < 130)
+        #expect((up.max() ?? 0) < 26)
+        #expect(abs(r.downloadMbps - 100) < 5)
+        // The result is one of the readings, so the peak is never below it.
+        #expect((down.max() ?? 0) >= r.downloadMbps)
+    }
+
+    @Test func downloadsRunSixStreamsAndUploadsFour() {
+        #expect(SpeedTest.streams(.download) == 6)
+        #expect(SpeedTest.streams(.upload) == 4)
     }
 }
 

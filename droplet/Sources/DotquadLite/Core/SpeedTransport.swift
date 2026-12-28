@@ -4,7 +4,7 @@
 //
 //  The speed test's line to speed.dotquad.app, through URLSession: cached
 //  files for downloads and round trips, the Worker for uploads and the
-//  location. Downloads are counted as they arrive and thrown away, so four
+//  location. Downloads are counted as they arrive and thrown away, so six
 //  100 MB transfers never sit in memory.
 //
 //  Before a test, one request to api.dotquad.app for a pass, which the

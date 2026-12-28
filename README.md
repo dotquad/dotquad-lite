@@ -26,3 +26,4 @@ droppykit validate     # manifest, lint and bundle checks
 
 1. Raise `version` in `droplet/droplet.json` and `DotquadLiteDroplet.version` together, and add a `CHANGELOG.md` heading for it.
 2. Copy `droplet/` to `droplets/dotquad-lite/` in a fork of the [Store repo](https://gitlab.com/droppyformac1/droplets) and open a merge request following its CONTRIBUTING.md. Leave out the icon: Droppy's designer adds `DotquadLite.icon/`.
+3. Until the Store has it, publish a GitHub release `v<version>` with the bundle `droppykit build` makes, zipped as `DotquadLite.droplet.zip`. People can add it by hand in Droppy's Settings, Store, Local Droplets.

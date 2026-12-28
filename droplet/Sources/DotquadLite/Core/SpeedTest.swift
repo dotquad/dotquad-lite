@@ -19,9 +19,9 @@
 //
 //  1. Location: GET /meta, alongside everything else.
 //  2. Idle round trips: one warm-up, then 20 GETs of an empty file.
-//  3. Download: a ramp of growing files until one takes 300 ms, then four
+//  3. Download: a ramp of growing files until one takes 300 ms, then six
 //     at once until 8 s from the phase's start or the data cap.
-//  4. Upload: the same with POST /up, aiming at 800 ms per upload so the
+//  4. Upload: the same with POST /up, four at once and aiming at 800 ms per upload so the
 //     Worker sees fewer requests.
 //  5. Round trips under load: one every 250 ms during 3 and 4.
 //

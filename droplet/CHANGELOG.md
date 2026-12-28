@@ -1,4 +1,4 @@
-## [Unreleased]
+## [1.4.0] - 2026-12-28
 
 - Turning lookups on: the notice and Turn On button now fit on every Mac, and Settings shows what lookups send beside the switch.
 - Try Again after a lookup that failed, and a shorter wait before the next try. An old answer says "Couldn't refresh" with its age.
