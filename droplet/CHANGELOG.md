@@ -1,3 +1,7 @@
+## [1.4.1] - 2026-12-28
+
+- Needs Droppy 17 or later: earlier versions can't load Dotquad Lite.
+
 ## [1.4.0] - 2026-12-28
 
 - Turning lookups on: the notice and Turn On button now fit on every Mac, and Settings shows what lookups send beside the switch.
