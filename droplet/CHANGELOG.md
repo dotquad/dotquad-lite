@@ -1,3 +1,7 @@
+## [1.4.2] - 2026-12-31
+
+- New Dotquad logo in the creator picture.
+
 ## [1.4.1] - 2026-12-28
 
 - Needs Droppy 17 or later: earlier versions can't load Dotquad Lite.
